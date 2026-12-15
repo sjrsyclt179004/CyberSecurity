@@ -39,8 +39,8 @@ master_doc = 'index'
 
 # General information about the project.
 project = u'Web安全学习笔记'
-copyright = u'2019-%d, Lyle' % date.today().year
-author = u'Lyle'
+copyright = u'2026, yingqiu'
+author = u'yingqiu'
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the
