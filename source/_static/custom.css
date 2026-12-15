@@ -31,13 +31,19 @@ body,
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
 }
 
-/* 左侧栏：去掉灰色底板，完全透明，直接贴壁纸 */
+/* 左侧栏：去掉原来的灰色底板，改成从左侧淡出的柔和暗角（右侧完全透明），
+   目的是在浅色壁纸上把白色文字托住，看起来仍是壁纸而不是一块灰板 */
 .wy-nav-side {
-    background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    /* 壁纸深浅不定，用投影保证浅色文字任何情况下都读得清 */
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 0, 0, 0.35);
+    background: linear-gradient(
+        to right,
+        rgba(0, 0, 0, 0.42) 0%,
+        rgba(0, 0, 0, 0.32) 60%,
+        rgba(0, 0, 0, 0.10) 88%,
+        rgba(0, 0, 0, 0) 100%
+    );
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
 /* 标题区原本是 #2980b9 蓝底，改成透明，与侧栏彻底融在一起 */
