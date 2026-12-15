@@ -1,0 +1,95 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2019-2026, Lyle
+# This file is distributed under the same license as the Web安全学习笔记 package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Web安全学习笔记 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-17 07:02+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/info/network.rst:2
+msgid "网络入口/信息"
+msgstr "Network Entry Points / Information"
+
+#: ../../source/info/network.rst:4
+msgid "网络拓扑信息"
+msgstr "Network Topology Information"
+
+#: ../../source/info/network.rst:5
+msgid "外网出口"
+msgstr "Internet egress"
+
+#: ../../source/info/network.rst:6
+msgid "IP信息"
+msgstr "IP information"
+
+#: ../../source/info/network.rst:7
+msgid "C段"
+msgstr "Class C network segment"
+
+#: ../../source/info/network.rst:8
+msgid "线下网络"
+msgstr "Offline network"
+
+#: ../../source/info/network.rst:9
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: ../../source/info/network.rst:10
+msgid "SSID"
+msgstr "SSID"
+
+#: ../../source/info/network.rst:11
+msgid "认证信息"
+msgstr "Authentication information"
+
+#: ../../source/info/network.rst:12
+msgid "VPN"
+msgstr "VPN"
+
+#: ../../source/info/network.rst:13
+msgid "厂商"
+msgstr "Vendor"
+
+#: ../../source/info/network.rst:14
+msgid "登录方式"
+msgstr "Login method"
+
+#: ../../source/info/network.rst:15
+msgid "邮件网关"
+msgstr "Email gateway"
+
+#: ../../source/info/network.rst:16
+msgid "手机APP"
+msgstr "Mobile app"
+
+#: ../../source/info/network.rst:17
+msgid "小程序后台"
+msgstr "Mini program backend"
+
+#: ../../source/info/network.rst:18
+msgid "OA"
+msgstr "OA"
+
+#: ../../source/info/network.rst:19
+msgid "SSO"
+msgstr "SSO"
+
+#: ../../source/info/network.rst:20
+msgid "边界网络设备"
+msgstr "Perimeter network devices"
+
+#: ../../source/info/network.rst:21
+msgid "上游运营商"
+msgstr "Upstream ISP"

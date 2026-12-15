@@ -1,0 +1,115 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2019-2026, Lyle
+# This file is distributed under the same license as the Web安全学习笔记 package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Web安全学习笔记 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-17 07:02+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/language/java/webshell.rst:2
+msgid "WebShell"
+msgstr "WebShell"
+
+#: ../../source/language/java/webshell.rst:5
+msgid "BCEL字节码"
+msgstr "BCEL Bytecode"
+
+#: ../../source/language/java/webshell.rst:12
+msgid "自定义类加载器"
+msgstr "Custom Class Loader"
+
+#: ../../source/language/java/webshell.rst:41
+msgid "执行命令变式"
+msgstr "Command Execution Variants"
+
+#: ../../source/language/java/webshell.rst:42
+msgid "java.lang.ProcessBuilder#start"
+msgstr "java.lang.ProcessBuilder#start"
+
+#: ../../source/language/java/webshell.rst:43
+msgid "java.lang.Runtime#exec"
+msgstr "java.lang.Runtime#exec"
+
+#: ../../source/language/java/webshell.rst:44
+msgid "TemplatesImpl"
+msgstr "TemplatesImpl"
+
+#: ../../source/language/java/webshell.rst:47
+msgid "基于反射"
+msgstr "Reflection-Based"
+
+#: ../../source/language/java/webshell.rst:48
+msgid "class.forName"
+msgstr "class.forName"
+
+#: ../../source/language/java/webshell.rst:49
+msgid "MethodAccessor.invoke"
+msgstr "MethodAccessor.invoke"
+
+#: ../../source/language/java/webshell.rst:50
+msgid "Method.invoke"
+msgstr "Method.invoke"
+
+#: ../../source/language/java/webshell.rst:53
+msgid "其他Shell变式"
+msgstr "Other Shell Variants"
+
+#: ../../source/language/java/webshell.rst:54
+msgid "java.beans.Expression"
+msgstr "java.beans.Expression"
+
+#: ../../source/language/java/webshell.rst:55
+msgid "java.lang.ClassLoader"
+msgstr "java.lang.ClassLoader"
+
+#: ../../source/language/java/webshell.rst:56
+msgid "java.net.URLClassLoader"
+msgstr "java.net.URLClassLoader"
+
+#: ../../source/language/java/webshell.rst:57
+msgid "jdk.nashorn.internal.runtime.ScriptLoader"
+msgstr "jdk.nashorn.internal.runtime.ScriptLoader"
+
+#: ../../source/language/java/webshell.rst:58
+msgid "ObjectInputStream.resolveClass"
+msgstr "ObjectInputStream.resolveClass"
+
+#: ../../source/language/java/webshell.rst:59
+msgid "ScriptEngine.eval"
+msgstr "ScriptEngine.eval"
+
+#: ../../source/language/java/webshell.rst:60
+msgid "ScriptEngineManager"
+msgstr "ScriptEngineManager"
+
+#: ../../source/language/java/webshell.rst:61
+msgid "ToolProvider.getSystemJavaCompiler"
+msgstr "ToolProvider.getSystemJavaCompiler"
+
+#: ../../source/language/java/webshell.rst:64
+msgid "Tomcat 容器"
+msgstr "Tomcat Container"
+
+#: ../../source/language/java/webshell.rst:65
+msgid "Servlet"
+msgstr "Servlet"
+
+#: ../../source/language/java/webshell.rst:66
+msgid "Filter"
+msgstr "Filter"
+
+#: ../../source/language/java/webshell.rst:67
+msgid "Listener"
+msgstr "Listener"

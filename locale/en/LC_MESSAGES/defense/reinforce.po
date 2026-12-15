@@ -1,0 +1,435 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2019-2026, Lyle
+# This file is distributed under the same license as the Web安全学习笔记 package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Web安全学习笔记 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-17 07:02+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/defense/reinforce.rst:2
+msgid "加固检查"
+msgstr "Hardening Checklist"
+
+#: ../../source/defense/reinforce.rst:5
+msgid "网络设备"
+msgstr "Network Devices"
+
+#: ../../source/defense/reinforce.rst:6
+msgid "及时检查系统版本号"
+msgstr "Check system version numbers in a timely manner"
+
+#: ../../source/defense/reinforce.rst:7
+msgid "敏感服务设置访问IP/MAC白名单"
+msgstr "Configure access IP/MAC allowlists for sensitive services"
+
+#: ../../source/defense/reinforce.rst:8
+msgid "开启权限分级控制"
+msgstr "Enable tiered permission control"
+
+#: ../../source/defense/reinforce.rst:9
+msgid "关闭不必要的服务"
+msgstr "Disable unnecessary services"
+
+#: ../../source/defense/reinforce.rst:10
+msgid "打开操作日志"
+msgstr "Enable operation logs"
+
+#: ../../source/defense/reinforce.rst:11
+msgid "配置异常告警"
+msgstr "Configure anomaly alerts"
+
+#: ../../source/defense/reinforce.rst:12
+msgid "关闭ICMP回应"
+msgstr "Disable ICMP replies"
+
+#: ../../source/defense/reinforce.rst:15
+msgid "操作系统"
+msgstr "Operating Systems"
+
+#: ../../source/defense/reinforce.rst:18
+msgid "Linux"
+msgstr "Linux"
+
+#: ../../source/defense/reinforce.rst:19
+msgid "无用用户/用户组检查"
+msgstr "Check for unused users and user groups"
+
+#: ../../source/defense/reinforce.rst:20
+msgid "空口令帐号检查"
+msgstr "Check for accounts with empty passwords"
+
+#: ../../source/defense/reinforce.rst:21
+msgid "用户密码策略"
+msgstr "User Password Policy"
+
+#: ../../source/defense/reinforce.rst:22
+msgid "/etc/login.defs"
+msgstr "/etc/login.defs"
+
+#: ../../source/defense/reinforce.rst:23
+msgid "/etc/pam.d/system-auth"
+msgstr "/etc/pam.d/system-auth"
+
+#: ../../source/defense/reinforce.rst:24
+msgid "敏感文件权限配置"
+msgstr "Sensitive File Permission Configuration"
+
+#: ../../source/defense/reinforce.rst:25
+msgid "/etc/passwd"
+msgstr "/etc/passwd"
+
+#: ../../source/defense/reinforce.rst:26
+msgid "/etc/shadow"
+msgstr "/etc/shadow"
+
+#: ../../source/defense/reinforce.rst:27
+msgid "~/.ssh/"
+msgstr "~/.ssh/"
+
+#: ../../source/defense/reinforce.rst:28
+msgid "/var/log/messages"
+msgstr "/var/log/messages"
+
+#: ../../source/defense/reinforce.rst:29
+msgid "/var/log/secure"
+msgstr "/var/log/secure"
+
+#: ../../source/defense/reinforce.rst:30
+msgid "/var/log/maillog"
+msgstr "/var/log/maillog"
+
+#: ../../source/defense/reinforce.rst:31
+msgid "/var/log/cron"
+msgstr "/var/log/cron"
+
+#: ../../source/defense/reinforce.rst:32
+msgid "/var/log/spooler"
+msgstr "/var/log/spooler"
+
+#: ../../source/defense/reinforce.rst:33
+msgid "/var/log/boot.log"
+msgstr "/var/log/boot.log"
+
+#: ../../source/defense/reinforce.rst:34
+msgid "日志是否打开"
+msgstr "Whether logging is enabled"
+
+#: ../../source/defense/reinforce.rst:35
+msgid "及时安装补丁"
+msgstr "Install patches in a timely manner"
+
+#: ../../source/defense/reinforce.rst:36
+msgid "开机自启"
+msgstr "Startup Auto-Run"
+
+#: ../../source/defense/reinforce.rst:37
+msgid "/etc/init.d"
+msgstr "/etc/init.d"
+
+#: ../../source/defense/reinforce.rst:38
+msgid "检查系统时钟"
+msgstr "Check the system clock"
+
+#: ../../source/defense/reinforce.rst:41
+msgid "Windows"
+msgstr "Windows"
+
+#: ../../source/defense/reinforce.rst:42
+msgid "异常进程监控"
+msgstr "Monitor abnormal processes"
+
+#: ../../source/defense/reinforce.rst:43
+msgid "异常启动项监控"
+msgstr "Monitor abnormal startup items"
+
+#: ../../source/defense/reinforce.rst:44
+msgid "异常服务监控"
+msgstr "Monitor abnormal services"
+
+#: ../../source/defense/reinforce.rst:45
+msgid "配置系统日志"
+msgstr "Configure system logs"
+
+#: ../../source/defense/reinforce.rst:46
+msgid "用户账户"
+msgstr "User Accounts"
+
+#: ../../source/defense/reinforce.rst:47
+msgid "设置口令有效期"
+msgstr "Set password validity periods"
+
+#: ../../source/defense/reinforce.rst:48
+msgid "设置口令强度限制"
+msgstr "Set password strength requirements"
+
+#: ../../source/defense/reinforce.rst:49
+msgid "设置口令重试次数"
+msgstr "Set password retry limits"
+
+#: ../../source/defense/reinforce.rst:50
+msgid "安装EMET"
+msgstr "Install EMET"
+
+#: ../../source/defense/reinforce.rst:51
+msgid "启用PowerShell日志"
+msgstr "Enable PowerShell logging"
+
+#: ../../source/defense/reinforce.rst:52
+msgid "限制以下敏感文件的下载和执行"
+msgstr "Restrict downloading and execution of the following sensitive files"
+
+#: ../../source/defense/reinforce.rst:53
+msgid ""
+"ade, adp, ani, bas, bat, chm, cmd, com, cpl, crt, hlp, ht, hta, inf, ins,"
+" isp, job, js, jse, lnk, mda, mdb, mde, mdz, msc, msi, msp, mst, pcd, "
+"pif, reg, scr, sct, shs, url, vb, vbe, vbs, wsc, wsf, wsh, exe, pif"
+msgstr ""
+"ade, adp, ani, bas, bat, chm, cmd, com, cpl, crt, hlp, ht, hta, inf, ins,"
+" isp, job, js, jse, lnk, mda, mdb, mde, mdz, msc, msi, msp, mst, pcd, "
+"pif, reg, scr, sct, shs, url, vb, vbe, vbs, wsc, wsf, wsh, exe, pif"
+
+#: ../../source/defense/reinforce.rst:54
+msgid "限制会调起wscript的后缀"
+msgstr "Restrict extensions that invoke wscript"
+
+#: ../../source/defense/reinforce.rst:55
+msgid "bat, js, jse, vbe, vbs, wsf, wsh"
+msgstr "bat, js, jse, vbe, vbs, wsf, wsh"
+
+#: ../../source/defense/reinforce.rst:56
+msgid "域"
+msgstr "Domain"
+
+#: ../../source/defense/reinforce.rst:57
+msgid "限制将计算机加入域的权限"
+msgstr "Restrict the permission to join computers to the domain"
+
+#: ../../source/defense/reinforce.rst:58
+msgid "域账户使用最小权限原则"
+msgstr "Apply the principle of least privilege to domain accounts"
+
+#: ../../source/defense/reinforce.rst:59
+msgid "减少非必要高权限账户的数量"
+msgstr "Reduce the number of unnecessary high-privilege accounts"
+
+#: ../../source/defense/reinforce.rst:62
+msgid "应用"
+msgstr "Applications"
+
+#: ../../source/defense/reinforce.rst:65
+msgid "FTP"
+msgstr "FTP"
+
+#: ../../source/defense/reinforce.rst:66
+msgid "禁止匿名登录"
+msgstr "Disable anonymous login"
+
+#: ../../source/defense/reinforce.rst:67
+msgid "修改Banner"
+msgstr "Modify the Banner"
+
+#: ../../source/defense/reinforce.rst:70
+msgid "SSH"
+msgstr "SSH"
+
+#: ../../source/defense/reinforce.rst:71
+msgid "是否禁用ROOT登录"
+msgstr "Whether ROOT login is disabled"
+
+#: ../../source/defense/reinforce.rst:72
+msgid "是否禁用密码连接"
+msgstr "Whether password-based connections are disabled"
+
+#: ../../source/defense/reinforce.rst:75
+msgid "MySQL"
+msgstr "MySQL"
+
+#: ../../source/defense/reinforce.rst:76
+msgid "文件写权限设置"
+msgstr "File write permission settings"
+
+#: ../../source/defense/reinforce.rst:77
+msgid "用户授权表管理"
+msgstr "User privilege table management"
+
+#: ../../source/defense/reinforce.rst:78
+msgid "日志是否启用"
+msgstr "Whether logging is enabled"
+
+#: ../../source/defense/reinforce.rst:79 ../../source/defense/reinforce.rst:87
+#: ../../source/defense/reinforce.rst:111
+msgid "版本是否最新"
+msgstr "Whether the version is up to date"
+
+#: ../../source/defense/reinforce.rst:82
+msgid "Web中间件"
+msgstr "Web Middleware"
+
+#: ../../source/defense/reinforce.rst:85
+msgid "Apache"
+msgstr "Apache"
+
+#: ../../source/defense/reinforce.rst:86
+msgid "版本号隐藏"
+msgstr "Version number hiding"
+
+#: ../../source/defense/reinforce.rst:88 ../../source/defense/reinforce.rst:104
+#: ../../source/defense/reinforce.rst:124
+msgid "禁用部分HTTP动词"
+msgstr "Disable selected HTTP methods"
+
+#: ../../source/defense/reinforce.rst:89
+msgid "关闭Trace"
+msgstr "Disable Trace"
+
+#: ../../source/defense/reinforce.rst:90
+msgid "禁止 ``server-status``"
+msgstr "Disable ``server-status``"
+
+#: ../../source/defense/reinforce.rst:91
+msgid "上传文件大小限制"
+msgstr "Upload file size limit"
+
+#: ../../source/defense/reinforce.rst:92
+msgid "目录权限设置"
+msgstr "Directory permission settings"
+
+#: ../../source/defense/reinforce.rst:93
+msgid "是否允许路由重写"
+msgstr "Whether route rewriting is allowed"
+
+#: ../../source/defense/reinforce.rst:94
+msgid "是否允许列目录"
+msgstr "Whether directory listing is allowed"
+
+#: ../../source/defense/reinforce.rst:95 ../../source/defense/reinforce.rst:112
+msgid "日志配置"
+msgstr "Log configuration"
+
+#: ../../source/defense/reinforce.rst:96 ../../source/defense/reinforce.rst:107
+#: ../../source/defense/reinforce.rst:115
+#: ../../source/defense/reinforce.rst:129
+msgid "配置超时时间防DoS"
+msgstr "Configure timeouts to prevent DoS"
+
+#: ../../source/defense/reinforce.rst:97
+msgid "非属主用户文件读写限制"
+msgstr "File read/write restrictions for non-owner users"
+
+#: ../../source/defense/reinforce.rst:98
+msgid "httpd.conf"
+msgstr "httpd.conf"
+
+#: ../../source/defense/reinforce.rst:99
+msgid "access.log"
+msgstr "access.log"
+
+#: ../../source/defense/reinforce.rst:100
+msgid "error.log"
+msgstr "error.log"
+
+#: ../../source/defense/reinforce.rst:103
+msgid "Nginx"
+msgstr "Nginx"
+
+#: ../../source/defense/reinforce.rst:105
+msgid "禁用目录遍历"
+msgstr "Disable directory traversal"
+
+#: ../../source/defense/reinforce.rst:106
+msgid "检查重定向配置"
+msgstr "Check redirect configuration"
+
+#: ../../source/defense/reinforce.rst:110
+msgid "IIS"
+msgstr "IIS"
+
+#: ../../source/defense/reinforce.rst:113
+msgid "用户口令配置"
+msgstr "User password configuration"
+
+#: ../../source/defense/reinforce.rst:114
+msgid "ASP.NET功能配置"
+msgstr "ASP.NET feature configuration"
+
+#: ../../source/defense/reinforce.rst:118
+msgid "JBoss"
+msgstr "JBoss"
+
+#: ../../source/defense/reinforce.rst:119
+msgid "jmx console配置"
+msgstr "jmx console configuration"
+
+#: ../../source/defense/reinforce.rst:120
+msgid "web console配置"
+msgstr "web console configuration"
+
+#: ../../source/defense/reinforce.rst:123
+msgid "Tomcat"
+msgstr "Tomcat"
+
+#: ../../source/defense/reinforce.rst:125
+msgid "禁止列目录"
+msgstr "Disable directory listing"
+
+#: ../../source/defense/reinforce.rst:126
+msgid "禁止manager功能"
+msgstr "Disable the manager feature"
+
+#: ../../source/defense/reinforce.rst:127
+msgid "用户密码配置"
+msgstr "User password configuration"
+
+#: ../../source/defense/reinforce.rst:128
+msgid "用户权限配置"
+msgstr "User permission configuration"
+
+#: ../../source/defense/reinforce.rst:132
+msgid "密码管理策略"
+msgstr "Password Management Policy"
+
+#: ../../source/defense/reinforce.rst:133
+msgid "长度不少于8个字符"
+msgstr "Use at least 8 characters"
+
+#: ../../source/defense/reinforce.rst:134
+msgid "不存在于已有字典之中"
+msgstr "Do not use passwords that exist in known dictionaries"
+
+#: ../../source/defense/reinforce.rst:135
+msgid "不使用基于知识的认证方式"
+msgstr "Do not use knowledge-based authentication methods"
+
+#: ../../source/defense/reinforce.rst:138
+msgid "参考链接"
+msgstr "References"
+
+#: ../../source/defense/reinforce.rst:139
+msgid ""
+"`awesome windows domain hardening <https://github.com/PaulSec/awesome-"
+"windows-domain-hardening>`_"
+msgstr ""
+"`awesome windows domain hardening <https://github.com/PaulSec/awesome-"
+"windows-domain-hardening>`_"
+
+#: ../../source/defense/reinforce.rst:140
+msgid ""
+"`customize attack surface reduction <https://docs.microsoft.com/zh-"
+"cn/windows/security/threat-protection/microsoft-defender-atp/customize-"
+"attack-surface-reduction>`_"
+msgstr ""
+"`customize attack surface reduction <https://docs.microsoft.com/zh-"
+"cn/windows/security/threat-protection/microsoft-defender-atp/customize-"
+"attack-surface-reduction>`_"
