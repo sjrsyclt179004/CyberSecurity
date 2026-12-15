@@ -1,42 +1,100 @@
-/* 自定义样式：图片背景
+/* 自定义样式：全透明侧栏 + 毛玻璃正文 + 图片背景
    背景图文件放在 source/_static/background.jpg
    想换图，直接覆盖同名文件即可，无需改 CSS。 */
 
 /* 背景必须挂在 html 上：主题把 .wy-grid-for-nav 设成 position:absolute，
-   body 高度会塌成 0，背景画在 body 上等于画在零高度盒子里，看不见。 */
+   body 高度会塌成 0，背景画在 body 上等于零高度盒子里，看不见。 */
 html {
     background-image: url("background.jpg");
     background-repeat: no-repeat;
     background-position: center center;
     background-attachment: fixed;
     background-size: cover;
-    /* 背景图缺失时的兜底底色 */
     background-color: #eef2f5;
     min-height: 100%;
 }
 
-/* Read the Docs 主题默认给内容容器铺了灰底，这里放开，让背景图透出来 */
+/* 主题默认给内容容器铺了灰底，全部放开，让壁纸透出来 */
 body,
 .wy-body-for-nav,
 .wy-nav-content-wrap {
     background: transparent;
 }
 
-/* 正文区做成半透明白卡，保证长文可读性，同时能隐约看到背景 */
+/* 正文区：毛玻璃白卡。0.58 的透明度让壁纸明显透出来，
+   靠 backdrop-filter 模糊保住文字清晰度。 */
 .wy-nav-content {
-    background: rgba(255, 255, 255, 0.93);
-    border-radius: 6px;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    background: rgba(255, 255, 255, 0.58);
+    backdrop-filter: blur(12px) saturate(1.2);
+    -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    border-radius: 8px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
 }
 
-/* 侧边栏略加透明度，避免整块深色压住背景 */
+/* 左侧栏：去掉灰色底板，完全透明，直接贴壁纸 */
 .wy-nav-side {
-    background: rgba(52, 49, 49, 0.94);
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    /* 壁纸深浅不定，用投影保证浅色文字任何情况下都读得清 */
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 0, 0, 0.35);
 }
 
-/* 窄屏（手机）上关掉固定背景，避免图片滚动时抖动 */
+/* 标题区原本是 #2980b9 蓝底，改成透明，与侧栏彻底融在一起 */
+.wy-side-nav-search {
+    background: transparent;
+}
+
+/* 侧栏文字提亮 */
+.wy-nav-side a,
+.wy-side-nav-search > a,
+.wy-side-nav-search .wy-dropdown > a {
+    color: #ffffff;
+}
+
+.wy-nav-side .wy-menu-vertical p.caption {
+    color: rgba(255, 255, 255, 0.82);
+}
+
+/* 当前所在章节：只加一层很淡的高亮，不引入新的实心色块 */
+.wy-nav-side .wy-menu-vertical li.current,
+.wy-nav-side .wy-menu-vertical li.on a,
+.wy-nav-side .wy-menu-vertical li.current > a {
+    background: rgba(0, 0, 0, 0.18);
+    border-top: none;
+    border-bottom: none;
+}
+
+.wy-nav-side .wy-menu-vertical li.current a {
+    border-right: none;
+}
+
+/* 搜索框：从纯白方块改成浅透明，去掉生硬边框 */
+.wy-side-nav-search input[type="text"] {
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    color: #fff;
+    box-shadow: none;
+}
+
+.wy-side-nav-search input[type="text"]::placeholder {
+    color: rgba(255, 255, 255, 0.78);
+}
+
+/* 窄屏（手机）：关掉固定背景和模糊滤镜，老设备算不动，改成实底保证可读 */
 @media screen and (max-width: 768px) {
     html {
         background-attachment: scroll;
+    }
+
+    .wy-nav-content {
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .wy-nav-side {
+        background: #343131;
+        text-shadow: none;
     }
 }
