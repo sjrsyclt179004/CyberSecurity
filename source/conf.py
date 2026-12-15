@@ -96,6 +96,10 @@ html_static_path = ['_static']
 # 自定义 CSS（图片背景等样式），文件位于 _static/custom.css
 html_css_files = ['custom.css']
 
+# 隐藏右上角「查看页面源码」链接，同时不再复制源文件到 _sources 目录
+html_show_sourcelink = False
+html_copy_source = False
+
 
 # -- Options for HTMLHelp output ------------------------------------------
 
