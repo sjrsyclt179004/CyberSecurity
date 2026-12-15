@@ -62,17 +62,41 @@ body,
     color: rgba(255, 255, 255, 0.82);
 }
 
-/* 当前所在章节：只加一层很淡的高亮，不引入新的实心色块 */
-.wy-nav-side .wy-menu-vertical li.current,
-.wy-nav-side .wy-menu-vertical li.on a,
-.wy-nav-side .wy-menu-vertical li.current > a {
-    background: rgba(0, 0, 0, 0.18);
-    border-top: none;
-    border-bottom: none;
+/* 展开的分支（当前章节）：主题原本是 #e3e3e3 灰底 + grey 文字，
+   这里整块改成白色半透明，文字转深灰，保证展开后一眼看清 */
+.wy-nav-side .wy-menu-vertical li.current {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    text-shadow: none;
 }
 
 .wy-nav-side .wy-menu-vertical li.current a {
+    color: #3a3a3a;
+    text-shadow: none;
     border-right: none;
+}
+
+.wy-nav-side .wy-menu-vertical li.current a:hover {
+    background: rgba(0, 0, 0, 0.06);
+}
+
+/* 展开分支的标题项本身也走白底深字 */
+.wy-nav-side .wy-menu-vertical li.current > a,
+.wy-nav-side .wy-menu-vertical li.on a {
+    background: rgba(255, 255, 255, 0.94);
+    color: #202020;
+    text-shadow: none;
+    border: none;
+}
+
+.wy-nav-side .wy-menu-vertical li.current > a:hover,
+.wy-nav-side .wy-menu-vertical li.on a:hover {
+    background: rgba(255, 255, 255, 0.98);
+}
+
+.wy-nav-side .wy-menu-vertical li.current > a button.toctree-expand {
+    color: #333;
 }
 
 /* 搜索框：从纯白方块改成浅透明，去掉生硬边框 */
