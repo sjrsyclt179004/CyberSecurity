@@ -93,6 +93,9 @@ html_theme = "sphinx_rtd_theme"
 # so a file named "default.css" will overwrite the builtin "default.css".
 html_static_path = ['_static']
 
+# 自定义 CSS（图片背景等样式），文件位于 _static/custom.css
+html_css_files = ['custom.css']
+
 
 # -- Options for HTMLHelp output ------------------------------------------
 
