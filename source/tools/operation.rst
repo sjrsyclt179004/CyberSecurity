@@ -57,16 +57,31 @@ VPN Install
 - `frp <https://github.com/fatedier/frp>`_ A fast reverse proxy to help you expose a local server behind a NAT or firewall to the internet
 - `lanproxy <https://github.com/ffay/lanproxy>`_ 内网穿透工具
 - `ligolo <https://github.com/sysdream/ligolo>`_ Reverse Tunneling made easy for pentesters
+- `ligolo-ng <https://github.com/nicocha30/ligolo-ng>`_ 支持多级代理、TUN 网卡接管网络的隧道工具
 - `EarthWorm <https://github.com/idlefire/ew>`_ 是一款用于开启 SOCKS v5 代理服务的工具，基于标准 C 开发，可提供多平台间的转接通讯，用于复杂网络环境下的数据转发。
 - `Tunna <https://github.com/SECFORCE/Tunna>`_  is a set of tools which will wrap and tunnel any TCP communication over HTTP
 - `mssqlproxy <https://github.com/blackarrowsec/mssqlproxy>`_ is a toolkit aimed to perform lateral movement in restricted environments through a compromised Microsoft SQL Server via socket reuse
 - `nps <https://github.com/ehang-io/nps>`_ a lightweight, high-performance, powerful intranet penetration proxy server, with a powerful web management terminal
+- `chisel <https://github.com/jpillora/chisel>`_ 单文件、基于 HTTP/WebSocket 的隧道工具，适合只能出 80/443 的环境
+- `Stowaway <https://github.com/ph4ntonn/Stowaway>`_ 多级级联的代理工具，支持交互式 shell 与端口复用
 
 代理链
 ----------------------------------------
 - `Netch <https://github.com/NetchX/Netch>`_ Support Socks5, Shadowsocks, ShadowsocksR, V2Ray, Trojan proxies. UDP NAT FullCone
 - `proxychains <https://github.com/haad/proxychains>`_ a tool that forces any TCP connection made by any given application to follow through proxy like TOR or any other SOCKS4, SOCKS5 or HTTP(S) proxy
 - `gost <https://github.com/ginuerzh/gost>`_ GO Simple Tunnel
+
+隧道选型
+----------------------------------------
+选型时先确认三件事：出口能走什么协议、需要 TCP 还是 UDP、需要“端口转发”还是“网段接管”。
+
+- 只能出 HTTP/HTTPS：``chisel``、``Neo-reGeorg``、``ABPTTS``
+- 需要 SOCKS5 且希望接管整个网段：``ligolo-ng``、``frp``
+- 需要多级级联、层层落地：``Stowaway``、``EarthWorm``
+- 单点端口转发：``ssh -L`` / ``ssh -R``、``socat``、``gost``
+- 走数据库协议（如仅开放 MSSQL）：``mssqlproxy``
+
+注意代理链路的稳定性与隐蔽性：长连接、固定心跳、固定 UA 都会形成可检测特征；同时要保证代理链路不成为唯一入口，避免断链后失去目标。
 
 资产管理
 ----------------------------------------

@@ -9,4 +9,9 @@
    oci
    docker/index
    k8s/index
+   iam
+   cicd
+   serverless
+   storage
+   cloudnetwork
    ref

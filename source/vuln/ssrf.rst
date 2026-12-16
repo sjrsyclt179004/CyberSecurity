@@ -164,7 +164,36 @@ Redis利用
 
 云主机
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-在AWS、Google等云环境下，通过访问云环境的元数据API或管理API，在部分情况下可以实现敏感信息等效果。
+在AWS、Google等云环境下，通过访问云环境的元数据API或管理API，在部分情况下可以实现敏感信息等效果。云上 SSRF 的最高价值是拿到实例绑定的临时凭据，进而以该身份调用云 API。
+
+常见元数据地址与访问要求：
+
+- AWS：``http://169.254.169.254/latest/meta-data/``，IMDSv1 可直接 GET；IMDSv2 需要先 ``PUT /latest/api/token`` 取 token，并在后续请求中带上 ``X-aws-ec2-metadata-token``
+- Azure：``http://169.254.169.254/metadata/instance?api-version=2021-02-01``，必须带 ``Metadata: true`` 头
+- GCP：``http://metadata.google.internal/computeMetadata/v1/``，必须带 ``Metadata-Flavor: Google`` 头
+- 阿里云：``http://100.100.100.200/latest/meta-data/``
+- 腾讯云：``http://metadata.tencentyun.com/latest/meta-data/``
+
+::
+
+    # AWS 实例角色凭据
+    curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/
+    curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/ROLE_NAME
+
+    # GCP 服务账号令牌
+    curl -s -H "Metadata-Flavor: Google" \
+        http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token
+
+由于部分过滤只基于 URL 关键字，实践中还会用到：十进制/八进制 IP、IPv6 映射地址、``@`` 与 ``#`` 混淆、DNS 解析到内网、302 跳转、gopher 封装任意 TCP 流量。云环境的防御也依赖这些细节：强制 IMDSv2、把 hop limit 设为 1（阻断容器访问）、在应用层禁止任意 URL。
+
+Kubernetes 环境
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+容器内的 SSRF 除了云元数据，还能触达集群内部：
+
+- ``https://kubernetes.default.svc/api``：使用挂载的 ServiceAccount Token 访问 API Server
+- ``/var/run/secrets/kubernetes.io/serviceaccount/token``：若存在文件读取，可直接取得令牌
+- kubelet（``:10250``）、etcd（``:2379``）、Dashboard、metrics 等内部组件
+- 通过 ``file://`` 读取本地文件，进一步获取 kubeconfig 或云凭据
 
 防御方式
 ----------------------------------------
@@ -173,6 +202,12 @@ Redis利用
 - 限制请求的端口
 - 禁止不常用的协议
 - 对DNS Rebinding，考虑使用DNS缓存或者Host白名单
+- 使用协议与域名白名单，而不是黑名单关键字；只允许明确的外部域名
+- 在解析后校验目标 IP，禁止私网、回环、链路本地（``169.254.0.0/16``）与云元数据地址
+- 禁止跟随重定向，或对每一跳重新做校验
+- 出网统一走代理，代理侧做域名白名单与审计
+- 云上强制 IMDSv2、限制 hop limit，业务容器不挂载实例角色
+- 对图片、Webhook、URL 预览一类的功能单独隔离运行，使用一次性出口 IP
 
 参考链接
 ----------------------------------------

@@ -1,5 +1,9 @@
-溯源分析
+取证与溯源
 ========================================
+
+本章从两条线展开：一条是事件发生后的取证，把主机、内存、磁盘、网络、流量、日志与样本上的痕迹固定下来；另一条是顺着痕迹做溯源，判断攻击从哪里来、用了什么工具、留下了哪些可以复用的线索。
+
+取证讲证据的可采信，溯源讲推理的可靠性。两者共用同一批数据，但关注点不同：取证要求过程可复现、哈希可验证、流转有记录；溯源要求假设可证伪、结论有边界、推测与事实分开写。
 
 攻击机溯源技术
 ----------------------------------------
@@ -33,7 +37,7 @@
 分析模型
 ----------------------------------------
 
-杀伤链(Kill Kain)模型
+杀伤链(Kill Chain)模型
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 杀伤链这个概念源自军事领域，它是一个描述攻击环节的模型。一般杀伤链有认为侦查跟踪(Reconnaissance)、武器构建(Weaponization)、载荷投递(Delivery)、漏洞利用(Exploitation)、安装植入(Installation)、通信控制(Command&Control)、达成目标(Actions on Objective)等几个阶段。
 
@@ -55,7 +59,7 @@
 
 钻石(Diamond)模型
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-钻石模型由网络情报分析与威胁研究中心(The Center for Cyber Intelligence Anaysis and Threat Research，CCIATR)机构的Sergio Catagirone等人在2013年提出。
+钻石模型由网络情报分析与威胁研究中心(The Center for Cyber Intelligence Analysis and Threat Research，CCIATR)机构的Sergio Catagirone等人在2013年提出。
 
 该模型把所有的安全事件(Event)分为四个核心元素，即敌手(Adversary)，能力(Capability)，基础设施(Infrastructure)和受害者(Victim)，以菱形连线代表它们之间的关系，因而命名为“钻石模型”。
 
@@ -96,3 +100,23 @@
 参考链接
 ----------------------------------------
 - `利用社交账号精准溯源的蜜罐技术 <https://mp.weixin.qq.com/s/vlr2X68tMTgDhdDk4aow0g>`_
+- `MITRE ATT&CK <https://attack.mitre.org/>`_
+
+本章内容
+----------------------------------------
+以下页面按取证对象与工作顺序排列，先固定数据，再对齐时间线，最后落到 IOC 与报告。
+
+.. toctree::
+   :maxdepth: 1
+
+   host
+   memory
+   disk
+   network
+   traffic
+   logs
+   sample
+   ioc
+   attacker
+   chain
+   report

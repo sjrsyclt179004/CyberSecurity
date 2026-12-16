@@ -240,9 +240,58 @@ B步骤中，认证服务器向客户端发送访问令牌，例如：
         "example_parameter": "example_value"
     }
 
+OIDC 与 PKCE
+----------------------------------------
+OIDC（OpenID Connect）在 OAuth 2.0 之上增加了一层身份认证，核心是 ``id_token``（JWT）与 ``userinfo`` 端点。
+
+- ``id_token`` 证明“这是谁”，``access_token`` 用于访问资源，两者职责不能混用
+- ``nonce`` 用于防重放，``state`` 用于防 CSRF，二者不能互相替代
+- 校验要点：签名与算法、``iss``、``aud``、``exp``、``nonce``、``azp``
+- ``/.well-known/openid-configuration`` 暴露端点、支持的签名算法与 scope，是测试的起点
+
+PKCE（Proof Key for Code Exchange）为公共客户端（SPA、移动端）增加了授权码保护：客户端先提交 ``code_challenge``，换取令牌时再提交原始 ``code_verifier``。
+
+::
+
+    # 生成 verifier 与 challenge
+    code_verifier=$(openssl rand -base64 32 | tr -d '=+/' | cut -c1-43)
+    code_challenge=$(printf '%s' "$code_verifier" | openssl dgst -sha256 -binary \
+        | openssl base64 | tr '+/' '-_' | tr -d '=')
+
+    GET /authorize?response_type=code&client_id=CLIENT&redirect_uri=REDIRECT\
+        &code_challenge=CHALLENGE&code_challenge_method=S256&state=STATE
+
+    POST /token
+    grant_type=authorization_code&code=CODE&code_verifier=VERIFIER&client_id=CLIENT
+
+未启用 PKCE 的公共客户端容易受到授权码拦截；启用了但服务端不校验 ``code_verifier``，等同于未启用。
+
+常见安全问题
+----------------------------------------
+- ``redirect_uri`` 校验不严：前缀匹配、子域通配、路径穿越（``/cb/../../evil``）、附加参数、开放重定向跳板
+- 缺少或未校验 ``state``：登录 CSRF
+- 授权码可重复使用、有效期过长、未与 ``client_id`` 绑定
+- 隐式模式把令牌放在 URL 片段中，容易经 Referer、日志、浏览器历史泄露
+- 令牌泄露：LocalStorage、URL 参数、第三方脚本、错误页
+- ``scope`` 提升：客户端申请超出注册范围的能力，或资源服务器不校验 scope
+- 客户端认证薄弱：``client_secret`` 硬编码在 SPA 与移动端
+- 混淆代理：资源服务器只校验令牌有效，不校验 ``aud`` 与租户，导致跨环境令牌复用
+- 多 IdP 场景下的 mix-up attack：把 A 的授权码提交给 B 换取令牌
+- JWT 形态的 ``id_token``：算法混淆、``kid`` 注入、签名未校验，详见 JWT 章节
+
+测试流程
+----------------------------------------
+- 从 ``.well-known`` 与登录跳转还原完整流程，记录每个参数与每一步的响应
+- 逐一篡改 ``redirect_uri``、``state``、``scope``、``response_type``、``prompt``
+- 用两个账号交叉尝试：用 A 的授权码换 B 的令牌，或用 A 的令牌访问 B 的资源
+- 检查令牌落盘位置与可读性（XSS 能否读取）
+- 检查登出后令牌是否失效、刷新令牌能否被重放、换绑手机号后旧令牌是否仍有效
+
 参考链接
 ----------------------------------------
 - `rfc6749 <http://www.rfcreader.com/#rfc6749>`_
+- `rfc7636 (PKCE) <https://www.rfc-editor.org/rfc/rfc7636>`_
+- `OpenID Connect Core <https://openid.net/specs/openid-connect-core-1_0.html>`_
 - `理解OAuth <http://www.ruanyifeng.com/blog/2014/05/oauth_2_0.html>`_
 - `OAuth 2.0 Vulnerabilities <https://ldapwiki.com/wiki/OAuth%202.0%20Vulnerabilities>`_
 - `OAuth Community Site <https://oauth.net/>`_

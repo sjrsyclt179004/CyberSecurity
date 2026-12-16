@@ -9,6 +9,9 @@
    domain
    port
    site
+   asset
+   exposure
    searchEngine
    social
+   spider
    ref

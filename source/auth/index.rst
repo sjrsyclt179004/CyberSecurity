@@ -14,4 +14,7 @@
    windows
    kerberos
    ntlm
+   iam
+   privilege
    model
+   zt

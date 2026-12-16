@@ -8,6 +8,12 @@
    basic
    risk
    attack
+   promptinjection
+   dataleak
+   modelabuse
    defense
    test
+   agent
+   infra
+   aisec
    ref

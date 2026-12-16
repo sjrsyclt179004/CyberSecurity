@@ -8,14 +8,24 @@ Web安全学习笔记
 
    basic/index
    network/index
+   language/index
    info/index
    vuln/index
-   language/index
+   auth/index
    intranet/index
+   social/index
+   malware/index
+   defense/index
    cloud/index
    llm/index
-   defense/index
-   auth/index
+   wireless/index
+   iot/index
+   mobile/index
+   pwn/index
+   reverse/index
+   audit/index
+   misc/index
+   framework/index
    tools/index
    manual/index
-   misc/index
+   practice/index

@@ -7,6 +7,10 @@
 
    windows/index
    linux/index
+   lateral
+   tunnel
+   c2
+   persistence
    trojan
    misc
    ref

@@ -6,5 +6,6 @@ Linux内网渗透
    :caption: 内容索引:
 
    info
+   privilege
    persistence
    trace

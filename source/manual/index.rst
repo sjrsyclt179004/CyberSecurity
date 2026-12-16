@@ -10,3 +10,10 @@
    traffic
    sniffing
    sqlmap
+   nmap
+   burp
+   wireshark
+   ghidra
+   ida
+   frida
+   dockerk8s

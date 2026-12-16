@@ -15,8 +15,19 @@
    framework
    reinforce
    intrusiondetection
+   detection
+   waf
+   edr
+   idsips
+   microseg
+   vulnmgmt
+   baseline
+   logs
+   siem
+   soar
+   hunting
    zt
    honeypot
    rasp
    emergency
-   forensic
+   forensic/index

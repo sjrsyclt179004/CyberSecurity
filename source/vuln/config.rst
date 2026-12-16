@@ -37,3 +37,24 @@
 三方库/软件
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 - 公开漏洞后没有及时更新
+
+框架与中间件暴露面
+----------------------------------------
+很多“漏洞”本质上是组件按默认配置把管理或调试能力暴露了出来：
+
+- Spring Boot Actuator：``/actuator/env``、``/actuator/heapdump``、``/actuator/jolokia``、``/actuator/gateway/routes``，可能泄露配置与凭据，部分版本可进一步 RCE
+- Nacos：默认口令与 ``/nacos/v1/auth/users``、``/nacos/v1/cs/configs``，可读取全部配置
+- Druid 监控：``/druid/index.html``、``/druid/sql.json``，泄露 SQL 与连接串
+- Swagger / OpenAPI：``/v2/api-docs``、``/openapi.json``、``/swagger-ui.html``，暴露全部接口
+- Nexus / Artifactory：匿名浏览与上传、默认管理员口令
+- Jenkins：``/script``、``/cli``、匿名可读
+- MinIO、Consul、etcd、Redis、Elasticsearch、RabbitMQ 管理端：默认无认证
+- Prometheus / Grafana：``/metrics``、``/api/datasources`` 泄露内部拓扑与凭据
+
+测试方法：先做指纹识别确认组件与版本，再对照已知默认路径；判断标准是“能否以默认或弱口令登录并执行操作”，而不是只看状态码。
+
+加固建议：
+
+- 关闭或鉴权所有管理端点，只暴露必要项
+- 修改默认口令，限制来源 IP，统一置于内网或网关之后
+- 把“管理端点是否外网可达”纳入发布前检查与周期性暴露面扫描

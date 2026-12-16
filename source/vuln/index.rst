@@ -8,6 +8,7 @@
    sql/index
    xss/index
    csrf
+   clientside
    ssrf
    cmdinjection
    pathtraversal
@@ -18,6 +19,8 @@
    ssti
    xpath
    logic
+   api/index
+   supplychain
    config
    middleware/index
    webcache

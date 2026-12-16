@@ -11,4 +11,5 @@ Windows内网渗透
    trace
    lateral
    msrpc
+   evasion
    domain/index

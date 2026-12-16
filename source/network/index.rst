@@ -15,5 +15,13 @@
    ssh/index
    mail
    ssl
+   crypto
+   dns
+   proxy
+   vpn
+   nat
    ipsec
    wifi
+   traffic
+   sniffing
+   pcap

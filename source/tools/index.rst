@@ -7,6 +7,7 @@
 
    resource
    papers
+   common
    info
    socialengineering
    fuzz
