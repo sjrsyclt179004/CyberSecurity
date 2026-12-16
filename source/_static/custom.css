@@ -21,12 +21,12 @@ body,
     background: transparent;
 }
 
-/* 正文区：毛玻璃白卡。0.75 + 12px 模糊，
-   在高饱和壁纸上也能保持正文清晰，壁纸留作底色的色彩氛围 */
+/* 正文区：毛玻璃白卡。透明度保持 0.45 不变，
+   靠加大模糊（20px）把壁纸的高对比色块揉平，让正文清晰、壁纸仍在 */
 .wy-nav-content {
-    background: rgba(255, 255, 255, 0.75);
-    backdrop-filter: blur(12px) saturate(1.05);
-    -webkit-backdrop-filter: blur(12px) saturate(1.05);
+    background: rgba(255, 255, 255, 0.45);
+    backdrop-filter: blur(20px) saturate(1.05);
+    -webkit-backdrop-filter: blur(20px) saturate(1.05);
     border-radius: 8px;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
 }
