@@ -1,68 +1,130 @@
-搜索引擎利用
+搜索引擎情报：语法、快照与代码搜索
 ========================================
-恰当地使用搜索引擎（Google/Bing/Yahoo/Baidu等）可以获取目标站点的较多信息。
 
-搜索引擎处理流程
+本节导学
 ----------------------------------------
-- 数据预处理
-    - 长度截断
-    - 大小写转化
-    - 去标点符号
-    - 简繁转换
-    - 数字归一化，中文数字、阿拉伯数字、罗马字
-    - 同义词改写
-    - 拼音改写
-- 处理
-    - 分词
-    - 关键词抽取
-    - 非法信息过滤
+学完这一节，你能用搜索运算符把"目标站点被收录的页面"筛成一份可利用清单，能用快照与历史归档看到已经下线的页面，能在代码托管平台上按邮箱域名找配置与凭据泄露。
+前置知识：站点指纹与目录发现（见 ``site``）、域名与子域（见 ``domain``）、爬虫与自动化（见 ``spider``）。
+工作中的位置：被动收集的主渠道——不向目标发包就能拿到大量信息，适合在确认授权范围之前先做低噪声侦察。
 
-搜索技巧
+能获取什么情报
 ----------------------------------------
-- site:www.hao123.com
-    - 返回此目标站点被搜索引擎抓取收录的所有内容
-- site:www.hao123.com keyword
-    - 返回此目标站点被搜索引擎抓取收录的包含此关键词的所有页面
-    - 此处可以将关键词设定为网站后台，管理后台，密码修改，密码找回等
-- site:www.hao123.com inurl:admin.php
-    - 返回目标站点的地址中包含admin.php的所有页面，可以使用admin.php/manage.php或者其他关键词来寻找关键功能页面
-- link:www.hao123.com
-    - 返回所有包含目标站点链接的页面，其中包括其开发人员的个人博客，开发日志，或者开放这个站点的第三方公司，合作伙伴等
-- related:www.hao123.com
-    - 返回所有与目标站点”相似”的页面，可能会包含一些通用程序的信息等
-- intitle:"500 Internal Server Error" "server at"
-    - 搜索出错的页面
-- inurl:"nph-proxy.cgi" "Start browsing"
-    - 查找代理服务器
+- 收录面：目标域名下被索引的页面、参数、目录，包括导航里早已删掉的入口。
+- 敏感页面：后台、上传点、报错页、调试页、测试环境。
+- 文件类型：PDF、XLSX、DOC 里的内部文档、架构图、账号说明。
+- 技术痕迹：报错堆栈里的框架与路径、默认安装页、示例应用。
+- 关系站点：引用了目标的第三方页面、开发者的个人博客、外包公司的项目页。
+- 历史页面：快照与归档里保留的旧版本、旧接口、旧口令提示。
+- 代码泄露：代码托管平台上的配置文件、连接串、密钥、内网地址。
 
-除了以上的关键字，还有allintile / allinurl / allintext / inanchor / intext  / filetype / info / numberange / cache等。
-
-通配符
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- ``*`` 代表某一个单词
-- OR 或者 | 代表逻辑或
-- 单词前跟 ``+`` 表强制查询
-- 单词前跟 ``-`` 表排除对应关键字
-- ``"`` 强调关键字
-
-tips
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 查询不区分大小写
-- 括号会被忽略
-- 默认用 and 逻辑进行搜索
-
-快照
+工具与命令
 ----------------------------------------
-搜索引擎的快照中也常包含一些关键信息，如程序报错信息可以会泄漏网站具体路径，或者一些快照中会保存一些测试用的测试信息，比如说某个网站在开发了后台功能模块的时候，还没给所有页面增加权限鉴别，此时被搜索引擎抓取了快照，即使后来网站增加了权限鉴别，但搜索引擎的快照中仍会保留这些信息。
+- 通用运算符：``site:``、``inurl:``、``intitle:``、``intext:``、``filetype:``、``cache:``、``related:``。
+- 组合逻辑：空格为与，``OR`` 或 ``|`` 为或，``-`` 为排除，``"..."`` 为精确短语，``*`` 为占位。
+- 快照与归档：搜索引擎缓存、Wayback Machine 的时间轴接口。
+- 代码搜索：代码托管平台自带的搜索语法，或命令行客户端。
+- 引擎差异：Google 的 ``link:`` 早已失效，Bing 与部分国内引擎仍部分支持，语法要按引擎分别验证。
 
-另外也有专门的站点快照提供快照功能，如 Wayback Machine 和 `Archive.org <https://archive.org/>`_ 等。
-
-Github
+分步实操
 ----------------------------------------
-在Github中，可能会存在源码泄露、AccessKey泄露、密码、服务器配置泄露等情况，常见的搜索技巧有：
+第一步：摸清收录面
+::
 
-- ``@example.com password/pass/pwd/secret/credentials/token``
-- ``@example.com username/user/key/login/ftp/``
-- ``@example.com config/ftp/smtp/pop``
-- ``@example.com security_credentials/connetionstring``
-- ``@example.com JDBC/ssh2_auth_password/send_keys``
+    site:example.com
+    site:example.com -inurl:www
+    site:example.com inurl:admin
+    site:example.com intitle:"index of"
+
+应看到：第一条给出被收录的页面总量与结构；``-inurl:www`` 把子域与主站分开看；``inurl:admin`` 常直接命中后台登录页；``intitle:"index of"`` 命中目录列表页，这类页面等于没有鉴权的文件系统。
+
+第二步：找敏感入口与参数
+::
+
+    site:example.com (inurl:login OR inurl:signin OR inurl:manage)
+    site:example.com inurl:?id=
+    site:example.com ext:php inurl:upload
+    site:example.com "sql syntax" OR "ORA-" OR "undefined index"
+
+应看到：前三条给出登录与带参数的入口，第四条给出报错页——报错页往往直接暴露数据库类型、表名与绝对路径，是最省力的信息泄露。
+
+第三步：按文件类型挖文档
+::
+
+    site:example.com filetype:pdf
+    site:example.com filetype:xlsx OR filetype:docx
+    site:example.com filetype:env OR filetype:sql OR filetype:bak
+
+应看到：PDF 里常有网络拓扑、VPN 使用说明、初始口令规范；表格里常有人员名单与系统清单；``.env`` 与 ``.sql`` 一旦被收录，等于源码与数据一起泄露。
+
+第四步：找关系站点
+::
+
+    related:example.com
+    "example.com" -site:example.com
+    site:example.com intext:"合作伙伴"
+    "© example.com" -site:example.com
+
+应看到：外包公司与子品牌站点，它们常与目标共享同一套后台或同一批凭据。判据是页面上出现了目标的名称、备案号或同一批联系方式，而不是仅有一条外链。
+
+第五步：看快照与历史版本
+::
+
+    curl -s 'http://archive.org/wayback/available?url=example.com/admin' | head -c 400
+    curl -s 'https://web.archive.org/cdx/search/cdx?url=example.com/*&output=text&fl=timestamp,original&collapse=urlkey&limit=50'
+
+应看到：第一条返回最近一次归档的时间与地址；第二条返回一批带时间戳的历史 URL，其中常包含已经下线的后台与接口。判据是"当前返回 404，但归档里有内容"，这类页面往往就是遗留系统。
+
+第六步：代码托管平台搜索
+::
+
+    # 用托管平台自带的搜索语法按邮箱域名与关键词组合
+    # 平台搜索框中输入（或在客户端执行等价查询）：
+    "@example.com password"
+    "@example.com" "jdbc:mysql"
+    "example.com" "BEGIN RSA PRIVATE KEY"
+    org:ORG_NAME "AKIA"
+
+应看到：配置文件片段、连接串、硬编码密钥、内网地址。判据是"泄露内容确实属于目标"，因为同名邮箱域名可能属于其它组织，必须用组织名、仓库归属与提交历史交叉确认。
+
+第七步：结果清洗
+----------------------------------------
+把命中的 URL 按"子域、路径、参数、状态"四列整理，去掉重复与已经下线的，标注每条的获取时间。判据是同一个入口至少有两种来源（搜索结果加归档，或搜索结果加实际访问），单来源的先标"待确认"。
+
+判读：每条情报推出什么
+----------------------------------------
+- 收录量与结构：判断站点规模与技术形态，决定后续是扫目录还是扫接口。
+- 后台与上传点：直接给出初始访问的候选入口，优先级高于泛泛的端口扫描。
+- 报错页：给出数据库类型、框架版本与绝对路径，是漏洞选型的依据。
+- 文档类文件：组织架构、系统清单、口令规范，用于社工与口令猜测的语境。
+- 关系站点：扩线与"同一批人维护的另一套系统"，常是防护最弱的一环。
+- 快照与归档：找回已下线但仍在运行的系统，这类系统通常不再维护。
+- 代码泄露：凭据与内网地址，价值最高，且完全被动获取。
+
+常见坑
+----------------------------------------
+- 现象：``link:`` 语法没有结果。原因：Google 已停用该运算符，改用 ``related:`` 或第三方反链数据。
+- 现象：结果与目标无关。原因：关键词太宽或引擎做了个性化，加 ``site:`` 限定并换无痕窗口。
+- 现象：收录数量与站点规模严重不符。原因：站点有 ``noindex`` 或刚上线，改用归档与站点地图。
+- 现象：代码搜索命中大量同名域名。原因：邮箱域名可被他人注册，必须用组织与仓库归属确认。
+- 现象：归档页面打不开。原因：归档只存了 HTML 没存资源，或该 URL 从未被爬取，换时间点再试。
+
+练习
+----------------------------------------
+1. 用三条运算符列出目标域名下的后台入口，并说明每条语法的判据。
+2. 找出至少两个报错页，写出它们泄露的框架与路径信息。
+3. 用归档接口列出一批已下线的 URL，挑一条验证其当前状态。
+4. 在代码托管平台按邮箱域名搜索，判断命中是否属于目标，写出你的确认依据。
+5. 组合题：目标做了 ``noindex`` 且无归档，设计一套仍能获取其历史页面的被动路径，并说明证据强度。
+
+小结
+----------------------------------------
+原理：搜索引擎是别人替你做的爬虫，索引与快照构成一份历史视图。
+判据：每条结果要有来源与时间，且能用第二种来源交叉确认。
+动作：先摸收录面，再按敏感关键词与文件类型筛，最后用归档补齐历史。
+
+参考链接
+----------------------------------------
+- `Google 搜索运算符说明 <https://support.google.com/websearch/answer/2466433>`_
+- `GitHub 代码搜索语法 <https://docs.github.com/en/search-github/github-code-search/understanding-github-code-search-syntax>`_
+- `Internet Archive Wayback Machine <https://archive.org/web/>`_
+- `OWASP WSTG 信息收集（搜索引擎） <https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/>`_

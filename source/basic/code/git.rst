@@ -1,67 +1,132 @@
-Git 与版本管理
+Git 入门
 ========================================
 
-简介
+这一篇是教学篇
 ----------------------------------------
+从“三个区域”讲起，先能日常提交与回退，再学分支协作，最后学查历史与找回误删。每一步都给命令与结果，读完应当能独立管理一个小仓库，也能读懂别人的提交历史。
 
-Git 在安全工作中被低估：它既是代码协作的基础，也是审计的原料。历史提交里常有被删掉的密钥、调试用后门、内网地址；分支模型与评审流程决定了代码进入生产前的检查点。本篇只讲与安全直接相关的用法：排查历史、清理泄露、签名与分支保护。
-
-基本工作流
+三个区域
 ----------------------------------------
-- 三区模型：工作区、暂存区、提交历史；``git add`` 进入暂存区，``git commit`` 生成不可变快照
-- 常用组合：``git status`` 看状态、``git diff`` 看未暂存改动、``git diff --staged`` 看已暂存、``git log --oneline --graph`` 看历史
-- ``.gitignore`` 只能阻止未跟踪文件被加入，已跟踪文件要先 ``git rm --cached``
-- 远程操作：``git remote -v`` 看地址，``git fetch`` 取回，``git pull --rebase`` 线性化，``git push`` 推送
-- 强推用 ``--force-with-lease`` 而不是 ``--force``，避免覆盖他人的新提交
+::
 
-分支与合并
-----------------------------------------
-- ``git switch -c BRANCH`` 建并切换；``git merge`` 保留合并点，``git rebase`` 重写历史，共享分支上慎用
-- 冲突解决本质是三方合并；冲突标记会影响构建与审查，提交前必须清理
-- ``cherry-pick`` 移植单个提交，``revert`` 生成反向提交，``reset`` 移动分支指针，三者对历史的影响完全不同
-- 保护分支应禁止直推与强推，要求评审与状态检查通过，避免“绕过 CI 直接上线”
+    工作区(working tree) --git add--> 暂存区(index/stage) --git commit--> 仓库(.git)
 
-排查命令
-----------------------------------------
-- ``git log -p -- FILE`` 看某文件完整变更；``git log -S 'SECRET'`` 按内容出现与消失搜索，是找泄露最有效的手段
-- ``git blame FILE`` 逐行定位作者与提交，``-w`` 忽略空白差异，``-C`` 追踪跨文件复制
-- ``git bisect`` 二分定位引入问题的提交，配合 ``git bisect run ./test.sh`` 可自动化
-- ``git show COMMIT:path/to/file`` 查看任意历史版本的文件内容
-- ``git fsck --lost-found`` 找回悬空对象，已删除的提交在一段时间内仍可恢复
+- ``git status`` 看当前状态，几乎所有问题都能从它的输出里找到下一步
+- ``git diff`` 看工作区与暂存区的差异，``git diff --staged`` 看已暂存的差异
+- 提交是快照，不是差异；差异是两次快照比较出来的结果
 
-历史中的敏感信息
+最小工作流
 ----------------------------------------
-- 典型泄露：配置文件里的口令、云厂商访问密钥、私钥、内部域名与 IP、测试后门、调试开关
-- 只删除当前文件不够，对象仍在历史里，``git clone`` 即可取回；必须重写历史并更换凭据
-- 重写工具用 ``git filter-repo``，``--invert-paths`` 移除路径，``--replace-text`` 替换内容；``filter-branch`` 已不推荐
-- 处置顺序：先吊销与轮换凭据，再清理历史；只清理不轮换等于没处理
-- 重写后需通知协作者重新克隆，清理旧引用、镜像仓库与 CI 缓存，否则对象仍可被取到
+::
+
+    git init                       # 新建仓库
+    git clone URL                  # 克隆已有仓库
+    git status
+    git add file.txt               # 加入暂存区
+    git add -A                     # 全部加入
+    git commit -m "feat: add parser"
+    git log --oneline -5
+    git push origin main
+
+第一次使用需要配置身份：
 
 ::
 
-    # 泄露排查与清理骨架，在镜像副本上操作
-    git clone --mirror GIT_URL repo.git && cd repo.git
-    git log -p | grep -nE 'AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY'
-    git filter-repo --invert-paths --path config/prod.yml
-    git push --force --mirror
+    git config --global user.name "NAME"
+    git config --global user.email "mail@example.com"
 
-提交签名
+分支
 ----------------------------------------
-- 签名保证提交来源可信：``git commit -S`` 用 GPG 或 SSH 密钥签名，``git verify-commit`` 与 ``git log --show-signature`` 验证
-- SSH 签名需要配置签名格式与签名密钥，服务端可要求所有提交必须签名
-- 标签同样可以签名，发布流程应对 tag 签名，避免制品与源码不对应
-- 签名不等于安全：私钥泄露后签名照旧有效，仍依赖轮换与吊销
+::
 
-协作中的安全要点
+    git branch                     # 列出分支
+    git switch -c feature/login    # 新建并切换（旧写法：checkout -b）
+    git switch main                # 切回
+    git merge feature/login        # 把该分支合并进当前分支
+    git branch -d feature/login    # 删除已合并分支
+
+冲突处理：合并时冲突文件会被标记，手工改完再 ``git add`` 并 ``git commit``。冲突本质是“同一处被两个分支改过”，先看清两边意图再决定保留哪边。
+
+rebase 与 merge 的区别：``merge`` 保留分叉历史，``rebase`` 把提交“搬”到新基点，历史更线性。团队仓库通常约定不要 rebase 已推送的公共分支。
+
+远程协作
 ----------------------------------------
-- 分支保护：禁止直推、要求评审、要求 CI 通过、限制合并权限
-- 依赖锁定：提交锁文件并在 CI 中校验，避免构建时拉入不同版本
-- 子模块与钩子：``.gitmodules`` 指向的地址可被替换，仓库内脚本与钩子可执行任意代码，克隆后不要盲目运行
-- 流水线即代码：修改 CI 配置文件等同于获得构建权限，应单独评审并限制范围
-- 权限最小化：只读成员不应有写权限，机器人账号单独授权并限定仓库范围
+::
+
+    git remote -v                  # 查看远程地址
+    git fetch origin               # 只拉取，不改工作区
+    git pull --rebase              # 拉取并变基（团队常用）
+    git push -u origin feature/x   # 首次推送并建立跟踪
+
+- ``fetch`` 之后可以先用 ``git log origin/main..main`` 看差异再决定合并
+- 推送被拒绝通常是远端有新提交，先 ``pull --rebase`` 再推
+
+撤销与找回
+----------------------------------------
+::
+
+    git restore file.txt            # 丢弃工作区修改（危险：不可恢复）
+    git restore --staged file.txt   # 从暂存区撤回，保留工作区
+    git reset --soft HEAD~1         # 撤销最近一次提交，改动回到暂存区
+    git reset --mixed HEAD~1        # 撤销提交，改动回到工作区（默认）
+    git reset --hard HEAD~1         # 撤销提交并丢弃改动（最危险）
+    git revert COMMIT               # 生成一个反向提交，适合已推送的历史
+
+误删抢救：
+
+::
+
+    git reflog                      # 所有 HEAD 移动记录，包括已“消失”的提交
+    git checkout COMMIT -- path     # 从某次提交取回单个文件
+
+``reflog`` 是本地救命的最后一招：只要提交过，即使分支被删、reset 过，通常还能找回。
+
+查历史
+----------------------------------------
+::
+
+    git log --oneline --graph --all      # 图形化看分支
+    git log -p -- path/to/file           # 某文件的完整变更
+    git show COMMIT                      # 单个提交的 diff
+    git blame -L 10,30 file              # 逐行最后一次修改
+    git log -S "keyword" --oneline       # 搜索字符串出现或消失的提交
+    git bisect start                     # 二分定位“从哪次提交开始坏掉”
+
+读提交时看三样：改了哪些文件、关键 hunk 是什么、有没有配套测试。
+
+标签
+----------------------------------------
+::
+
+    git tag v1.0.0
+    git tag -a v1.0.0 -m "release"
+    git push origin v1.0.0
+
+标签是版本的锚点。排查漏洞影响范围时，``git diff v1.0.0..v1.1.0`` 能直接给出两个版本之间的全部改动。
+
+协作规范
+----------------------------------------
+- 提交信息写清“做了什么、为什么”，而不是“update”
+- 一个提交只做一件事，方便回滚与定位
+- 主分支保护：禁止直接推送，必须走评审
+- 提交前跑格式化与测试，避免把调试代码带进去
+
+练习
+----------------------------------------
+1. 建一个仓库，提交三次，然后用 ``reset --soft`` 与 ``revert`` 各撤销一次，比较差异
+2. 制造一次冲突并解决，记录冲突标记的含义
+3. 用 ``reflog`` 找回被 ``reset --hard`` 丢弃的提交
+4. 用 ``git log -S`` 找出某个字符串是在哪次提交被删除的
+5. 用 ``git bisect`` 在一个有若干提交的仓库里定位“引入 bug”的提交
+
+安全视角
+----------------------------------------
+- 历史里可能存在被删掉的密钥、内部地址、调试后门，删除文件不等于删除记录
+- 从修复提交反推漏洞：只看 diff 里的条件判断与转义改动，就能推出触发条件
+- 处置顺序是“先轮换凭据，再清理历史”，否则清理完仍是泄露状态
 
 参考链接
 ----------------------------------------
-- `Pro Git 中文版 <https://git-scm.com/book/zh/v2>`_
+- `Git 官方文档 <https://git-scm.com/docs>`_
+- `Pro Git（中文） <https://git-scm.com/book/zh/v2>`_
 - `git-filter-repo <https://github.com/newren/git-filter-repo>`_
-- `GitHub: 提交签名验证 <https://docs.github.com/en/authentication/managing-commit-signature-verification>`_

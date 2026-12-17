@@ -1,85 +1,71 @@
 参考链接
 ========================================
 
+本节导学：这一页解决什么问题
+----------------------------------------
+学 Java 安全最怕"看到一个说法找不到出处"。这一页按主题把可长期引用的站点收在一起：官方文档用来确认行为，规范用来确认"本来应该怎样"，公开研究用来确认"实际能怎样"。每条只写一句定位，点进去就知道该看哪一段。
+定位：索引页。链接全部为公开站点，失效时优先在对应站点内搜索标题。
+
 官方文档
 ----------------------------------------
-- `ognl <http://commons.apache.org/proper/commons-ognl/>`_
-- `Java SE Security Guide <https://docs.oracle.com/javase/9/security/toc.htm>`_
-- `Java RMI Release Notes for JDK 6 <https://docs.oracle.com/javase/7/docs/technotes/guides/rmi/relnotes.html>`_
-- `Java Release Notes for JDK 7 <https://www.oracle.com/technetwork/java/javase/7u21-relnotes-1932873.html>`_
+- `Java SE 文档首页 <https://docs.oracle.com/en/java/javase/17/docs/>`_ 版本线、API、工具与规范的统一入口
+- `Java SE Security Guide <https://docs.oracle.com/en/java/javase/17/security/index.html>`_ 安全属性、策略文件、序列化过滤器的权威说明
+- `JVM 规范 <https://docs.oracle.com/javase/specs/index.html>`_ 类加载、验证、字节码格式的原始定义
+- `java 命令手册 <https://docs.oracle.com/en/java/javase/17/docs/specs/man/java.html>`_ 所有标准启动选项
+- `JNDI 教程 <https://docs.oracle.com/javase/tutorial/jndi/>`_ Context、lookup、Reference 的官方示例
+- `RMI 教程 <https://docs.oracle.com/javase/tutorial/rmi/>`_ Stub、Registry、远程接口的标准写法
 
-机制说明
+序列化
 ----------------------------------------
-- `深入理解Java类加载 <https://www.cnblogs.com/czwbig/p/11127222.html>`_
+- `Java Object Serialization Specification <https://docs.oracle.com/en/java/javase/17/docs/specs/serialization/index.html>`_ 流格式、类描述符、``readObject`` 契约
+- `Java Serialization Filtering <https://docs.oracle.com/en/java/javase/17/core/serialization-filtering1.html>`_ JEP 290 过滤器语法与配置方式
+- `JEP 290 <https://openjdk.org/jeps/290>`_ 反序列化过滤器引入的动机与边界
+- `Marshalling Pickles (AppSecCali 2015) <https://frohoff.github.io/appseccali-marshalling-pickles/>`_ gadget 链思路的奠基演讲
+- `ysoserial <https://github.com/frohoff/ysoserial>`_ 公开 gadget 生成器，理解链结构的最快材料
 
-反序列化
+RMI 与 JNDI
 ----------------------------------------
+- `Java RMI Release Notes <https://docs.oracle.com/javase/7/docs/technotes/guides/rmi/relnotes.html>`_ JRMP 与 codebase 相关行为变更
+- `Far Sides of Java Remote Protocols (BlackHat EU 2019) <https://i.blackhat.com/eu-19/Wednesday/eu-19-An-Far-Sides-Of-Java-Remote-Protocols.pdf>`_ JRMP、T3、IIOP 的协议级分析
+- `A Journey From JNDI LDAP Manipulation To RCE (BlackHat 2016) <https://www.blackhat.com/docs/us-16/materials/us-16-Munoz-A-Journey-From-JNDI-LDAP-Manipulation-To-RCE.pdf>`_ 远程 Reference 加载的完整链路
+- `marshalsec <https://github.com/mbechler/marshalsec>`_ 本地起 LDAP/RMI 引用服务的参考实现
+- `Developing T3 Clients <https://docs.oracle.com/cd/E11035_01/wls100/client/t3.html>`_ WebLogic T3 协议的官方描述
 
-标准
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `Java序列化【草案一】 <https://blog.csdn.net/silentbalanceyh/article/details/8183849>`_
-- `Java 14 Object Serialization Specification <https://docs.oracle.com/en/java/javase/14/docs/specs/serialization/index.html>`_
-
-利用与技巧
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `Marshalling Pickles how deserializing objects can ruin your day <https://www.slideshare.net/frohoff1/appseccali-2015-marshalling-pickles>`_
-- `AppSecCali 2015: Marshalling Pickles <https://frohoff.github.io/appseccali-marshalling-pickles/>`_
-- `More serialization hacks with AnnotationInvocationHandler <http://wouter.coekaerts.be/2015/annotationinvocationhandler>`_
-- `Pure JRE 8 RCE Deserialization gadget <https://github.com/pwntester/JRE8u20_RCE_Gadget>`_
-- `Breaking Defensive Serialization <http://slightlyrandombrokenthoughts.blogspot.com/2010/08/breaking-defensive-serialization.html>`_
-- `Java反序列化漏洞从入门到深入 <https://mp.weixin.qq.com/s/nNTw3HMnkX63d9ybdx3USQ>`_
-- `Java反序列化漏洞通用利用分析 <https://blog.chaitin.cn/2015-11-11_java_unserialize_rce/>`_
-- `JRE8u20反序列化漏洞分析 <http://www.freebuf.com/vuls/176672.html>`_
-- `浅析Java序列化和反序列化 <https://xz.aliyun.com/t/3847>`_
-- `Commons Collections Java反序列化漏洞深入分析 <https://security.tencent.com/index.php/blog/msg/97>`_
-- `FAR SIDES OF JAVA REMOTE PROTOCOLS <https://i.blackhat.com/eu-19/Wednesday/eu-19-An-Far-Sides-Of-Java-Remote-Protocols.pdf>`_
-- `JDK8u20反序列化漏洞新型PoC思路及具体实现 <https://mp.weixin.qq.com/s/3bJ668GVb39nT0NDVD-3IA>`_
-- `Pwn a CTF Platform with Java JRMP Gadget <http://blog.orange.tw/2018/03/pwn-ctf-platform-with-java-jrmp-gadget.html>`_
-- `漫谈 JEP 290 <https://nosec.org/home/detail/4846.html>`_
-
-框架
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `WebLogic反序列化漏洞漫谈 <https://www.freebuf.com/articles/web/169770.html>`_
-- `从WebLogic看反序列化漏洞的利用与防御 <https://cert.360.cn/report/detail?id=c8eed4b36fe8b19c585a1817b5f10b9e>`_
-- `JSON反序列化之殇 <https://github.com/shengqi158/fastjson-remote-code-execute-poc/blob/master/Java_JSON%E5%8F%8D%E5%BA%8F%E5%88%97%E5%8C%96%E4%B9%8B%E6%AE%87_%E7%9C%8B%E9%9B%AA%E5%AE%89%E5%85%A8%E5%BC%80%E5%8F%91%E8%80%85%E5%B3%B0%E4%BC%9A.pdf>`_
-- `Shiro组件漏洞与攻击链分析 <https://mp.weixin.qq.com/s/j_gx9C_xL1LyrnuFFPFsfg>`_
-- `Application Security With Apache Shiro <https://www.infoq.com/articles/apache-shiro/>`_
-- `Shiro安全框架【快速入门】 <https://zhuanlan.zhihu.com/p/54176956>`_
-- `Shiro 实战(四) - 过滤器机制 <https://cloud.tencent.com/developer/article/1367702>`_
-
-沙箱
+沙箱与运行时
 ----------------------------------------
-- `Java Sandbox Escape <http://phrack.org/papers/escaping_the_java_sandbox.html>`_
+- `Escaping the Java Sandbox (Phrack) <http://phrack.org/issues/69/9.html>`_ SecurityManager 逃逸的系统性分析
+- `SecurityManager API <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/SecurityManager.html>`_ 权限检查的入口与已废弃说明
+- `ClassLoader API <https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/ClassLoader.html>`_ ``defineClass``、``findClass``、双亲委派的接口约定
 
-框架
+框架与组件
 ----------------------------------------
-- `Struts <https://github.com/apache/struts>`_
-- `Struts Examples <https://github.com/apache/struts-examples>`_
-- `Eclipse Jetty <https://github.com/eclipse/jetty.project>`_
-- `SpringBootVulExploit <https://github.com/LandGrey/SpringBootVulExploit>`_ SpringBoot 相关漏洞学习资料，利用方法和技巧合集，黑盒安全评估 checklist
+- `Apache Struts 安全公告 <https://struts.apache.org/security/>`_ S2 系列编号与影响版本
+- `Spring Security 公告 <https://spring.io/security>`_ Spring 生态 CVE 的官方汇总
+- `Apache Shiro 安全公告 <https://shiro.apache.org/security-reports.html>`_ Shiro 认证绕过与反序列化条目
+- `Apache Tomcat 安全页 <https://tomcat.apache.org/security.html>`_ Tomcat 各版本 CVE 列表
+- `Apache Commons OGNL <https://commons.apache.org/proper/commons-ognl/>`_ 表达式语法与求值入口
 
-框架利用技巧
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `Spring Boot Fat Jar 写文件漏洞到稳定 RCE 的探索 <https://landgrey.me/blog/22/>`_
-
-RMI
+审计与防御基线
 ----------------------------------------
-- `Java RMI与RPC的区别 <https://www.cnblogs.com/ygj0930/p/6542811.html>`_
-- `Remote Method Invocation (RMI) <https://www.oreilly.com/library/view/learning-java/1565927184/ch11s04.html>`_
-- `Java 中 RMI、JNDI、LADP、JRMP、JMX、JMS那些事儿 <https://paper.seebug.org/1091>`_
-- `Oracle: Developing T3 Clients <http://docs.oracle.com/cd/E11035_01/wls100/client/t3.html>`_
+- `OWASP Top 10 <https://owasp.org/www-project-top-ten/>`_ 风险分类的通用语言
+- `OWASP Deserialization Cheat Sheet <https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html>`_ 白名单与过滤的落地做法
+- `OWASP XXE Prevention Cheat Sheet <https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html>`_ 各解析器的关闭方式
+- `MITRE CVE 检索 <https://www.cve.org/>`_ 按组件与版本核 CVE 的原始来源
 
-JNDI
+怎么用这一页
 ----------------------------------------
-- `Overview of JNDI <https://docs.oracle.com/javase/tutorial/jndi/overview/index.html>`_
-- `关于 JNDI 注入 <https://paper.seebug.org/417/>`_
-- `A Journey From JNDI LDAP Manipulation To RCE <https://www.blackhat.com/docs/us-16/materials/us-16-Munoz-A-Journey-From-JNDI-LDAP-Manipulation-To-RCE.pdf>`_
-- `如何绕过高版本JDK的限制进行JNDI注入 <https://www.freebuf.com/column/207439.html>`_
+1. 判断行为对不对：先看官方文档，再看 JVM 规范，两者冲突时以规范为准
+2. 判断漏洞成不成立：看安全公告的影响版本，再用公开研究确认利用条件
+3. 写报告引用：优先引官方公告与规范，公开研究作为补充
+4. 链接打不开时：到对应站点内搜标题关键词，不要凭记忆手写 URL
 
-WebShell
+小结
 ----------------------------------------
-- `各种姿势jsp webshell <https://xz.aliyun.com/t/7798>`_
+原理：官方文档定行为，规范定契约，公开研究定可行性。
+判据：一条结论至少要有"版本 + 行为 + 触发条件"三处出处。
+动作：按主题找入口，引用时给标题与站点，不给二手转述。
 
-其他漏洞
+参考链接
 ----------------------------------------
-- `JAVA常见的XXE漏洞写法和防御 <blog.spoock.com/2018/10/23/java-xxe/index.html>`_
+- `Java SE 文档 <https://docs.oracle.com/en/java/javase/17/docs/>`_
+- `OWASP 官网 <https://owasp.org/>`_

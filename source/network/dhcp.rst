@@ -1,17 +1,34 @@
-DHCP协议
+DHCP 协议：四步租约与报文格式
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-动态主机配置协议 (Dynamic Host Configuration Protocol，DHCP) 是一个用于局域网的网络协议，位于OSI模型的应用层，使用UDP协议工作，主要用于自动分配IP地址给用户，方便管理员进行统一管理。
+学完本节，你能从一次抓包里读出 DHCP 的四步交互（DISCOVER、OFFER、REQUEST、ACK），能指出 ``ciaddr`` 与 ``yiaddr`` 分别是谁的地址，能解释为什么 DHCP 必须广播、为什么广播带来了伪造服务器与地址池耗尽两类攻击。前置是 udp 里的无连接传输与端口概念。真实工作中这一页用于判断"拿到地址但上不了网"的故障点，以及识别内网里的伪造 DHCP 服务器。
 
-DHCP服务器端使用67/udp，客户端使用68/udp。DHCP运行分为四个基本过程，分别为请求IP租约、提供IP租约、选择IP租约和确认IP租约。客户端在获得了一个IP地址以后，就可以发送一个ARP请求来避免由于DHCP服务器地址池重叠而引发的IP冲突。
+原理：没有地址的主机如何要到地址
+----------------------------------------
+DHCP（Dynamic Host Configuration Protocol，动态主机配置协议）是局域网内的地址自动分配协议，位于 OSI 模型的应用层，使用 UDP 工作。服务器端用 67/udp，客户端用 68/udp。它的价值是让管理员统一分配、集中管理地址，而不是逐台配置。
 
-DCHP 报文格式
+用新生报到的类比：新生还没有学号，无法被点名（单播寻址），只能站在操场上大喊"我叫某某，谁给我个学号"（广播 DISCOVER）；教务处听到后喊回"你可以用这个号"（OFFER）；新生再喊一次"我就要这个号"（REQUEST），让其他教务处知道别抢；教务处最后确认"生效"（ACK）。因为第一次喊话必须是公开的，所有人都能听到——这就是伪造服务器与地址池耗尽的根源。
+
+因果链：主机在拿到地址之前没有可用 IP，所以无法被单播寻址，DHCP 的第一次交互只能用广播（目的地址 255.255.255.255）；广播的可达范围是整个二层广播域，任何主机都能应答。协议无法区分"真服务器"与"假服务器"，只按"谁先回"来决策，这就是攻击面所在。
+
+四个基本过程
+----------------------------------------
+DHCP 运行分为四个基本过程，分别是请求 IP 租约、提供 IP 租约、选择 IP 租约和确认 IP 租约，报文名对应 DISCOVER、OFFER、REQUEST、ACK：
+
+1. 客户端以源地址 0.0.0.0、目的地址 255.255.255.255 发出 DHCPDISCOVER，携带随机事务号 xid 与自己的 chaddr（MAC）。
+2. 服务器回 DHCPOFFER，用 ``yiaddr`` 告知"分配给你的地址"，同时给出网关、DNS、租期等选项。
+3. 客户端广播 DHCPREQUEST，声明自己选择了哪个服务器与哪个地址，未被选中的服务器收回其 OFFER。
+4. 服务器回 DHCPACK 确认，客户端随即可以开始使用该地址。
+
+客户端在获得了一个 IP 地址以后，还可以发送一个 ARP 请求来避免由于 DHCP 服务器地址池重叠而引发的 IP 冲突：如果发现有人已经在用这个地址，会回 DHCPDECLINE 重新申请。租期过半（T1）时客户端单播续租，到 87.5%（T2）改为广播续租；服务器可以回 DHCPNAK 要求立即放弃地址。
+
+报文格式
 ----------------------------------------
 ::
 
-   0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+    0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
    |     op (1)    |   htype (1)   |   hlen (1)    |   hops (1)    |
    +---------------+---------------+---------------+---------------+
@@ -36,18 +53,103 @@ DCHP 报文格式
    |                          options (variable)                   |
    +---------------------------------------------------------------+
 
+四个地址字段是最容易记混的部分：``ciaddr`` 是客户端已有的地址（续租时才填），``yiaddr`` 是服务器分给你的地址，``siaddr`` 是下一步引导用的服务器地址，``giaddr`` 是中继代理地址——它非零就说明这个请求来自另一个网段。``xid`` 把一次租约的四条报文串起来，抓包时按它过滤最可靠。
+
+常用的 options：3 默认网关、6 DNS 服务器、12 主机名、15 域名、50 请求的地址、51 租期（秒）、53 报文类型、54 服务器标识、55 参数请求列表、82 中继代理信息（RFC 3046）。
+
+分类与判断
+----------------------------------------
+按"报文形状"分四类，每类一句判据：
+
+- 正常首租：四条报文、xid 相同、客户端源地址从 0.0.0.0 变成拿到地址后的地址。
+- 续租：两条报文（REQUEST 加 ACK），且是单播，源地址已是自己的 IP，看不广播。
+- 跨网段：``giaddr`` 非零，请求从 UDP 67 转发到另一个网段的服务器，此时包里能看到 option 82 携带的接入位置。
+- 异常：一条链路短时间内出现大量不同 chaddr 的 DISCOVER，是地址池耗尽（饥饿）；OFFER 的网关或 DNS 指向一个陌生地址，是伪造服务器；同一 xid 出现两个不同 OFFER，说明广播域里有两台服务器在抢答。
+
+前置知识速查
+----------------------------------------
+动手前必须会的五件事：
+
+- 端口方向：客户端 68 到服务器 67，服务器 67 回客户端 68，中继也用 67。
+- 广播地址：255.255.255.255 不可路由，只在本地广播域可见。
+- 唯一标识：``chaddr`` 是客户端 MAC，``xid`` 是本次事务号，抓包按二者过滤。
+- 关键选项：``option 3`` 网关、``option 6`` DNS、``option 51`` 租期、``option 53`` 报文类型。
+- 现状确认：``ip addr show INTERFACE`` 看地址与租期，``ip route`` 看网关是否真被下发。
+
+观察与实验
+----------------------------------------
+第一步：抓一次完整租约
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：把 DORA 四步与字段对应起来。
+
+::
+
+    sudo tcpdump -i INTERFACE -nn -vv 'udp port 67 or udp port 68'
+    sudo dhclient -v INTERFACE
+
+应看到：``DHCP, Discover`` → ``DHCP, Offer`` → ``DHCP, Request`` → ``DHCP, ACK``，四条的 xid 一致；``-vv`` 会展开 ``Your-IP``、``Server-ID``、``Subnet-Mask``、``Router``、``Domain-Name-Server``、``IP-Parameter-Request-List``。判读要点：Offer 里的 ``Your-IP`` 与 ACK 里的应当一致；不一致说明中间有服务器抢答或地址被占用。
+
+第二步：把人读的字段对上
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：用 dhcpdump 把选项拆成可读列表，与 tcpdump 的原始字节互相印证。
+
+::
+
+    sudo dhcpdump -i INTERFACE
+
+应看到：``yiaddr``、``giaddr``、``chaddr`` 后面跟着 ``OPTION: 53 (1) message-type ACK``、``OPTION: 3 (4) router``、``OPTION: 6 (4) DNS`` 这样的逐条展开，域名类环境还会出现 ``OPTION: 15 (N) domain-name "example.com"``。判读要点：``giaddr`` 非零就说明这不是本网段直接应答，故障排查要往中继方向走。
+
+第三步：只靠广播发现内网服务器
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：不发真实请求，只看谁会应答，用于确认广播域里有没有多余服务器。
+
+::
+
+    sudo nmap --script broadcast-dhcp-discover
+
+应看到：输出里有 ``Server Identifier``、``Offered IP``、``Router``、``Domain Name Server`` 四项。判读要点：一台主机只应看到一条应答；看到两条以上，或服务器标识不是你登记的地址，就是伪造服务器或遗留服务器。
+
+第四步：观察续租为什么"看不见"
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：等租期过半再抓一次，验证单播续租的形状。
+
+::
+
+    sudo tcpdump -i INTERFACE -nn -vv 'udp port 67 or udp port 68' -c 8
+
+应看到：只有 ``DHCP, Request`` 与 ``DHCP, ACK`` 两条，源地址已经是本机 IP，目的地址是服务器单播地址而不是广播。判读要点：多数"抓不到 DHCP"的现象是因为只抓了广播包，续租早已单播完成。
+
+验证与判读
+----------------------------------------
+成功判据：你能对一条租约说出四个字段各是谁的地址、四个步骤是否齐全、服务器标识是否可信。失败时先查三件事：
+
+1. 拿到地址不通外网：看 option 3 是否下发、``ip route`` 的默认路由是否存在。
+2. 地址冲突告警：查地址池是否有重叠、是否有静态配置落在池内。
+3. 抓不到包：确认抓的是广播域所在接口，虚拟机要在网桥接口上抓。
+
+常见坑
+----------------------------------------
+- 只抓 67/68 广播：续租是单播，抓不到就误判"没续租"。
+- 把 giaddr 当服务器地址：它是中继的地址，服务器标识看 option 54。
+- 忘记 ARP 冲突检测：池重叠时地址已分配但不可用，表现为随机断网。
+- 用静态 IP 覆盖 DHCP 地址：租约到期后服务器把地址再分配，出现双份占用。
+- 认为 DHCP 有认证：标准 DHCP 没有认证机制，谁先应答谁生效。
+
+练习
+----------------------------------------
+1. 抓一次完整租约，把四条报文的 xid 与 yiaddr 抄下来，说明哪条报文决定地址生效。
+2. 等租期过半再抓一次，指出续租与首租在源地址、目的地址上的差别。
+3. 用 dhcpdump 读出网关与 DNS 选项的原始十六进制，并换算成点分十进制。
+4. 解释为什么 DHCP 必须广播，以及这一必然性如何直接导致伪造服务器可行。
+5. 组合题：假定攻击者在内网持续发送大量不同 chaddr 的 DISCOVER，说明合法客户端会看到什么现象、服务端地址池发生了什么，以及从抓包里如何区分它与"员工大批上线"。
+
+小结
+----------------------------------------
+DHCP 用广播换自动化：没有地址只能广播，广播域内人人可应答。判据是 xid 是否串联、yiaddr 是否一致、giaddr 是否非零与服务器标识是否可信，动作是先抓 67/68 再逐字段对齐。
+
 参考链接
 ----------------------------------------
-- `DHCP Wiki <https://en.wikipedia.org/wiki/Dynamic_Host_Configuration_Protocol>`_
-
-RFC
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `RFC 2131 Dynamic Host Configuration Protocol <https://tools.ietf.org/html/rfc2131>`_
-- `RFC 2132 DHCP Options and BOOTP Vendor Extensions <https://tools.ietf.org/html/rfc2132>`_
-- `RFC 3046 DHCP Relay Agent Information Option <https://tools.ietf.org/html/rfc3046>`_
-- `RFC 3397 Dynamic Host Configuration Protocol (DHCP) Domain Search Option <https://tools.ietf.org/html/rfc3397>`_
-- `RFC 3442 Classless Static Route Option for Dynamic Host Configuration Protocol (DHCP) version 4 <https://tools.ietf.org/html/rfc3442>`_
-- `RFC 3942 Reclassifying Dynamic Host Configuration Protocol Version Four (DHCPv4) Options <https://tools.ietf.org/html/rfc3942>`_
-- `RFC 4242 Information Refresh Time Option for Dynamic Host Configuration Protocol for IPv6 <https://tools.ietf.org/html/rfc4242>`_
-- `RFC 4361 Node-specific Client Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) <https://tools.ietf.org/html/rfc4361>`_
-- `RFC 4436 Detecting Network Attachment in IPv4 (DNAv4) <https://tools.ietf.org/html/rfc4436>`_
+- `RFC 2131 Dynamic Host Configuration Protocol <https://www.rfc-editor.org/rfc/rfc2131>`_
+- `RFC 2132 DHCP Options and BOOTP Vendor Extensions <https://www.rfc-editor.org/rfc/rfc2132>`_
+- `RFC 3046 DHCP Relay Agent Information Option <https://www.rfc-editor.org/rfc/rfc3046>`_
+- `Wireshark <https://www.wireshark.org/>`_

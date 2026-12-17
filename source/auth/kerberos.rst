@@ -1,111 +1,163 @@
 Kerberos
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-Kerberos协议起源于美国麻省理工学院Athena项目，基于公私钥加密体制，为分布式环境提供双向验证，在RFC 1510中被采纳，Kerberos是Windows域环境中的默认身份验证协议。
+学完这一节，你能说清 TGT 与 ST 的区别，能按 AS-REQ、TGS-REQ、AP-REQ 的顺序复述一次认证，能在域环境里枚举 SPN、请求服务票据并离线验证服务账号的口令强度。
+前置知识：Windows 域与账号概念（见 ``auth/windows``）、对称加密与哈希的基本概念（见 ``basic/crypto``）。
+工作中它出现在：内网渗透的权限提升阶段、域环境的加固评审、以及"为什么拿到一张票据就等于拿到一个账号"这类判断。
 
-简单地说，Kerberos提供了一种单点登录 (Single Sign-On, SSO)的方法。考虑这样一个场景，在一个网络中有不同的服务器，比如，打印服务器、邮件服务器和文件服务器。这些服务器都有认证的需求。很自然的，不可能让每个服务器自己实现一套认证系统，而是提供一个中心认证服务器(Authentication Server, AS)供这些服务器使用。这样任何客户端就只需维护一个密码就能登录所有服务器。
-
-Kerberos协议是一个基于票据(Ticket)的系统，在Kerberos系统中至少有三个角色：认证服务器(AS)，客户端(Client)和普通服务器(Server)。
-
-认证服务器对用户进行验证，并发行供用户用来请求会话票据的TGT(票据授予票据)。票据授予服务(TGS)在发行给客户的TGT的基础上，为网络服务发行ST(会话票据)。
-
-在Kerberos系统中，客户端和服务器都有一个唯一的名字，叫做Principal。同时，客户端和服务器都有自己的密码，并且它们的密码只有自己和认证服务器AS知道。
-
-基本概念
+原理
 ----------------------------------------
-- Principal(安全个体)
-    - 被认证的个体，有一个名字(name)和口令(password)
-- KDC (Key Distribution Center)
-    - 提供ticket和临时的会话密钥的网络服务
-- Ticket
-    - 一个记录，用户可以用它来向服务器证明自己的身份，其中包括用户的标识、会话密钥、时间戳，以及其他一些信息。Ticket 中的大多数信息都被加密，密钥为服务器的密钥
-- Authenticator
-    - 一个记录，其中包含一些最近产生的信息，产生这些信息需要用到用户和服务器之间共享的会话密钥
-- Credentials
-    - 一个ticket加上一个秘密的会话密钥
-- Authentication Server (AS)
-    - 通过 long-term key 认证用户
-    - AS 给予用户 ticket granting ticket 和 short-term key
-    - 认证服务
-- Ticket Granting Server (TGS)
-    - 通过 short-term key 和 Ticket Granting Ticket 认证用户
-    - TGS 发放 tickets 给用户以访问其他的服务器
-    - 授权和访问控制服务
+Kerberos 用票据代替口令传输：客户端向 KDC 证明自己，换回一张票据，之后每次访问服务都出示票据，口令本身不再上线。
+类比：剧院存包。你在前台凭身份证换一张存包牌（TGT），之后取不同柜子时用存包牌换对应柜子的钥匙（ST）。前台只认牌不认人，柜子只认钥匙不认牌。
+关键点：票据是用"服务自己的密钥"加密的，客户端拿不到也改不了；但票据可以被请求、被截获、被离线破解——这正是绝大多数 Kerberos 攻击的落点。
 
-简化的认证过程
-----------------------------------------
-1. 客户端向服务器发起请求，请求内容是：客户端的principal，服务器的principal
-2. AS收到请求之后，随机生成一个密码Kc, s(session key), 并生成以下两个票据返回给客户端
-    1. 给客户端的票据，用客户端的密码加密，内容为随机密码，session，server_principal
-    2. 给服务器端的票据，用服务器的密码加密，内容为随机密码，session，client_principal
-3. 客户端拿到了第二步中的两个票据后，首先用自己的密码解开票据，得到Kc、s，然后生成一个Authenticator，其中主要包括当前时间和Ts,c的校验码，并且用SessionKey Kc,s加密。之后客户端将Authenticator和给server的票据同时发给服务器
-4. 服务器首先用自己的密码解开票据，拿到SessionKey Kc,s，然后用Kc,s解开Authenticator，并做如下检查
-    1. 检查Authenticator中的时间戳是不是在当前时间上下5分钟以内，并且检查该时间戳是否首次出现。如果该时间戳不是第一次出现，那说明有人截获了之前客户端发送的内容，进行Replay攻击。
-    2. 检查checksum是否正确
-    3. 如果都正确，客户端就通过了认证
-5. 服务器段可选择性地给客户端回复一条消息来完成双向认证，内容为用session key加密的时间戳
-6. 客户端通过解开消息，比较发回的时间戳和自己发送的时间戳是否一致，来验证服务器
-
-完整的认证过程
-----------------------------------------
-上方介绍的流程已经能够完成客户端和服务器的相互认证。但是，比较不方便的是每次认证都需要客户端输入自己的密码。
-
-因此在Kerberos系统中，引入了一个新的角色叫做：票据授权服务(TGS - Ticket Granting Service)，它的地位类似于一个普通的服务器，只是它提供的服务是为客户端发放用于和其他服务器认证的票据。
-
-这样，Kerberos系统中就有四个角色：认证服务器(AS)，客户端(Client)，普通服务器(Server)和票据授权服务(TGS)。这样客户端初次和服务器通信的认证流程分成了以下6个步骤：
-
-1. 客户端向AS发起请求，请求内容是：客户端的principal，票据授权服务器的rincipal
-2. AS收到请求之后，随机生成一个密码Kc, s(session key), 并生成以下两个票据返回给客户端：
-    1. 给客户端的票据，用客户端的密码加密，内容为随机密码，session，tgs_principal
-    2. 给tgs的票据，用tgs的密码加密，内容为随机密码，session，client_principal
-3. 客户端拿到了第二步中的两个票据后，首先用自己的密码解开票据，得到Kc、s，然后生成一个Authenticator，其中主要包括当前时间和Ts,c的校验码，并且用SessionKey Kc,s加密。之后客户端向tgs发起请求，内容包括:
-    1. Authenticator
-    2. 给tgs的票据同时发给服务器
-    3. server_principal
-4. TGS首先用自己的密码解开票据，拿到SessionKey Kc,s，然后用Kc,s解开Authenticator，并做如下检查
-    1. 检查Authenticator中的时间戳是不是在当前时间上下5分钟以内，并且检查该时间戳是否首次出现。如果该时间戳不是第一次出现，那说明有人截获了之前客户端发送的内容，进行Replay攻击。
-    2. 检查checksum是否正确
-    3. 如果都正确，客户端就通过了认证
-5. tgs生成一个session key组装两个票据给客户端
-    1. 用客户端和tgs的session key加密的票据，包含新生成的session key和server_principal
-    2. 用服务器的密码加密的票据，包括新生成的session key和client principal
-6. 客户端收到两个票据后，解开自己的，然后生成一个Authenticator，发请求给服务器，内容包括
-    1. Authenticator
-    2. 给服务器的票据
-7. 服务器收到请求后，用自己的密码解开票据，得到session key，然后用session key解开authenticator对可无端进行验证
-8. 服务器可以选择返回一个用session key加密的之前的是时间戳来完成双向验证
-9. 客户端通过解开消息，比较发回的时间戳和自己发送的时间戳是否一致，来验证服务器
-
-优缺点
-----------------------------------------
-
-优点
+票据体系
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 密码不易被窃听
-- 密码不在网上传输
-- 密码猜测更困难
-- 票据被盗之后难以使用，因为需要配合认证头来使用
+- TGT：由 AS 签发，用 ``krbtgt`` 账号的密钥加密，作用是"证明你是你"，用来向 TGS 换票据
+- ST：由 TGS 签发，用目标服务账号的密钥加密，作用是"证明你能访问这个服务"
+- Session Key：TGT 里带一把，用于客户端与 TGS 之间；ST 里也带一把，用于客户端与服务之间
+- Authenticator：用 session key 加密的时间戳，证明"持有票据的人此刻在场"，防重放
 
-缺点
+认证时序
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 缺乏撤销机制
-- 引入了复杂的密钥管理
-- 需要时钟同步
-- 伸缩性受限
+1. AS-REQ：客户端用自己口令派生的密钥加密时间戳，向 AS 请求 TGT
+2. AS-REP：返回两段——用客户端密钥加密的 session key，与用 ``krbtgt`` 密钥加密的 TGT
+3. TGS-REQ：客户端用 session key 加密新的 authenticator，附上 TGT 与目标 SPN
+4. TGS-REP：返回两段——用 session key 加密的新 session key，与用服务密钥加密的 ST
+5. AP-REQ：客户端把 ST 与 authenticator 发给目标服务
+6. AP-REP：服务可选返回用 session key 加密的时间戳，完成双向认证
+
+判读要点：客户端能解开第 2 步与第 4 步的前半段，说明它掌握对应密钥；后半段它解不开，因为那是给 TGS 与目标服务看的。理解这一点，才能明白为什么"拿到票据不等于拿到口令，但可以离线试口令"。
+
+分类与判断
+----------------------------------------
+按攻击位置分五类，每类一句判据。
+- Kerberoasting：任何域用户都能为带 SPN 的账号请求 ST，判据是"能枚举出 SPN 且能拿到票据"
+- AS-REP Roasting：账号关闭了预认证，判据是"AS-REQ 不加密也能拿到 AS-REP"
+- 票据传递：拿到 TGT 或 ST 后直接注入会话，判据是"有票据文件且目标服务接受它"
+- 委派滥用：服务账号被允许代表用户访问下游，判据是"账号属性里配置了委派"
+- 伪造票据：拿到 ``krbtgt`` 哈希后可签发任意 TGT，判据是"已控制域控或已导出哈希"
+
+上述五类中，只有前两类可以纯离线完成，也最适合用来评估口令强度；后三类依赖已有权限，属于横向与持久化阶段。
+
+前置知识速查
+----------------------------------------
+- 域内时间偏差要小于 5 分钟，否则票据直接被拒，这是最常见的"打不通"原因
+- SPN 格式：``服务类型/主机名:端口``，例如 ``MSSQLSvc/db.example.com:1433``
+- 加密类型：RC4 对应 etype 23，破解最快；AES256 对应 etype 18，慢得多
+- 票据文件：``.kirbi`` 给 Windows 用，``.ccache`` 给 Linux 工具链用
+- 工具链：impacket 里的 ``GetUserSPNs.py``、``GetNPUsers.py``、``GetTGT.py`` 覆盖了绝大部分场景
+
+环境准备
+----------------------------------------
+- 域环境：GOAD 或自建单域，至少一台域控与一台成员机，域写作 DOMAIN，域控写作 DC_IP
+- 攻击机：Linux 加 impacket 与 hashcat，账号用占位 USER 与 PASS
+- 字典：常用口令字典写作 WORDLIST
+- 观察点：域控安全日志里的事件 4768 与 4769，记录加密类型与请求来源
+
+第一步：确认环境可用
+----------------------------------------
+::
+
+    # 同步时间，偏差过大票据必被拒
+    sudo ntpdate DC_IP
+
+    # 用普通域账号拿一张 TGT，确认基础认证通路正常
+    GetTGT.py DOMAIN/USER:PASS -dc-ip DC_IP
+    export KRB5CCNAME=USER.ccache
+    klist
+
+应看到：``klist`` 列出 ``krbtgt/DOMAIN`` 的票据。若这一步失败，后面的 SPN 枚举也不用做，先解决 DNS 与时间同步。
+
+第二步：枚举带 SPN 的账号
+----------------------------------------
+::
+
+    # 列出所有可被 Kerberoast 的服务账号
+    GetUserSPNs.py DOMAIN/USER:PASS -dc-ip DC_IP
+
+应看到：输出里出现账号名、SPN 与"Password Last Set"时间。重点关注口令多年未改、且属于高权限组的账号——它们才是值得花算力破解的目标。
+
+第三步：请求服务票据
+----------------------------------------
+::
+
+    # 只请求票据，先不解密
+    GetUserSPNs.py DOMAIN/USER:PASS -dc-ip DC_IP -request -outputfile tgs.txt
+
+    # 单目标写法，指定账号
+    GetUserSPNs.py DOMAIN/USER:PASS -dc-ip DC_IP -request-user TARGET_USER -outputfile tgs.txt
+
+应看到：``tgs.txt`` 里出现 ``$krb5tgs$23$...`` 开头的行（23 表示 RC4）。若是 17 或 18，说明目标用 AES，破解成本显著上升。
+判读：请求票据本身是合法操作，不触发账号锁定；异常的是"同一来源短时间内为大量 SPN 请求票据"。
+
+第四步：离线破解
+----------------------------------------
+::
+
+    # hashcat：13100 对应 TGS-REP etype 23
+    hashcat -m 13100 tgs.txt WORDLIST -d 1 --force
+
+    # john 的等价写法
+    john --format=krb5tgs --wordlist=WORDLIST tgs.txt
+
+应看到：命中时给出明文口令。没有命中先换字典，再叠加规则（首字母大写、末尾年份、公司名变形）。AES 票据在同等字典下会慢一个量级，需要评估是否值得。
+
+第五步：AS-REP Roasting 对照
+----------------------------------------
+::
+
+    # 先找关闭了预认证的账号
+    GetNPUsers.py DOMAIN/ -dc-ip DC_IP -usersfile users.txt -no-pass -format hashcat
+
+    # 18200 对应 AS-REP etype 23
+    hashcat -m 18200 asrep.txt WORDLIST -d 1 --force
+
+应看到：无需任何口令就能拿到可破解的 AS-REP。判据很直接：这一类账号把"离线爆破"的门槛降到了零，属于必须优先清理的配置问题。
+
+第六步：检测与加固
+----------------------------------------
+- 加固一：服务账号改用组托管服务账号或至少 25 位以上随机口令，并定期轮换
+- 加固二：域内禁用 RC4，减少可被快速破解的票据类型
+- 加固三：审计所有 SPN，删除不再使用的；高权限账号不应挂 SPN
+- 加固四：禁止"不需要预认证"的账号属性，确有需要时单独隔离
+- 检测：事件 4769 中加密类型为 0x17 的批量请求、短时间为多个不同 SPN 请求票据的同一来源、以及 4768 中异常的服务账号请求
+- 响应：命中后立即轮换该账号口令，并排查该账号被用于登录的主机
+
+验证与判读
+----------------------------------------
+- 成功的证据是"票据文件存在且能离线解出可读结构"，不是命令没有报错
+- 拿到票据但破解不出：说明口令足够强，记录加密类型与账号后转其他路径
+- 破解出的是低权限账号：先看它能否登录关键主机，再决定是否继续
+- 失败时先查三件事：时间偏差、DNS 解析是否指向域控、账号是否有请求该 SPN 的权限
+
+常见坑
+----------------------------------------
+- 现象：``KRB_AP_ERR_SKEW``。原因：客户端与域控时间偏差超过 5 分钟。
+- 现象：枚举结果为空。原因：账号无读取权限，或目标环境里 SPN 确实很少。
+- 现象：票据是 AES。原因：域已禁用 RC4，破解成本上升，需要更精准的字典。
+- 现象：ccache 用不了。原因：``KRB5CCNAME`` 未导出，或票据与当前主机名不匹配。
+- 现象：破解速度极慢。原因：用了掩码模式又没限制字符集，先缩小搜索空间。
+
+练习
+----------------------------------------
+1. 用 ``klist`` 观察 TGT 与 ST 的字段差异，指出哪一段是给服务看的
+2. 枚举域内所有 SPN，按口令最后修改时间排序，选出三个优先目标
+3. 分别对 RC4 与 AES 票据做一次破解，比较耗时
+4. 用 AS-REP Roasting 找出一个关闭预认证的账号，并写出修复动作
+5. 组合题：只拿到一个普通域账号，设计一条"从枚举到拿到高权限服务账号口令"的路径，并说明每一步的检测点
+
+小结
+----------------------------------------
+原理：票据用服务密钥加密，客户端可请求、可截获，但不能解密，于是可以离线试口令。
+判据：有 SPN 的账号、关闭预认证的账号、被配置委派的账号，三类都是可下手的位置。
+动作：先同步时间拿 TGT，再枚举 SPN 取票据，最后离线破解并按清单加固。
 
 参考链接
 ----------------------------------------
-
-规范
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `RFC 1510 The Kerberos Network Authentication Service <https://tools.ietf.org/html/rfc1510>`_
-- `Kerberos认证流程详解 <https://blog.csdn.net/jewes/article/details/20792021>`_
-
-攻击
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `Delegate to the Top: Abusing Kerberos for arbitrary impersonations and RCE <https://www.blackhat.com/docs/asia-17/materials/asia-17-Hart-Delegate-To-The-Top-Abusing-Kerberos-For-Arbitrary-Impersonations-And-RCE-wp.pdf>`_
-- `Kerberos Protocol Extensions: Service for User and Constrained Delegation Protocol <https://docs.microsoft.com/en-us/openspecs/windows_protocols/ms-sfu/3bff5864-8135-400e-bdd9-33b552051d94?redirectedfrom=MSDN>`_
-- `Kerberos Technical Supplement for Windows <https://docs.microsoft.com/en-us/previous-versions/msp-n-p/ff649429(v=pandp.10)>`_
-- `Cracking Kerberos TGS Tickets Using Kerberoast – Exploiting Kerberos to Compromise the Active Directory Domain <https://adsecurity.org/?p=2293>`_
+- `RFC 4120: The Kerberos Network Authentication Service <https://www.rfc-editor.org/rfc/rfc4120>`_
+- `impacket <https://github.com/fortra/impacket>`_
+- `Kerberoasting 说明 <https://adsecurity.org/?p=2293>`_
+- `hashcat 示例哈希 <https://hashcat.net/wiki/doku.php?id=example_hashes>`_

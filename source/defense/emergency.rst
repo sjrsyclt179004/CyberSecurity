@@ -1,200 +1,164 @@
 应急响应
 ========================================
 
+本节导学
+----------------------------------------
+学完这一节，你能在主机疑似失陷时按固定顺序完成"确认—止血—取证—清除—复盘"，并说清每一步的产出物与判定条件。
+前置知识：``logs`` 一节的日志检索、``team`` 一起的值班与升级机制。
+真实工作里，应急的成败往往不取决于技术深度，而取决于"先做了什么、留了什么证据、谁在什么时候做了什么决定"。
+
+原理
+----------------------------------------
+应急响应是在有限时间与不完整信息下，把"正在发生的损失"停下来，同时保住可回溯的证据，最后消除根因。
+
+类比：像医院急诊。先分诊（定级），再止血（隔离、断外联），同时留样（内存、日志、样本），然后手术（清除后门），最后复查（验证干净）。顺序错了，要么失血过多，要么样本污染。
+
+因果链：因为攻击者还在活动，所以要优先止血而不是先查清；因为清除需要依据，所以要保留证据；因为证据会被进程写坏，所以要先固化再分析；因为根因不清会复发，所以要复盘到具体控制点。四步顺序不能换。
+
+分类与判断
+----------------------------------------
+- 病毒、木马、蠕虫事件：特征是异常进程与外联、横向传播。
+- Web 服务器入侵事件：特征是 WebShell 落地、异常请求、源码被改。
+- 第三方服务入侵事件：特征是供应商通道被利用、共享凭据滥用。
+- 系统入侵事件：例如利用 Windows 漏洞攻击操作系统，特征是补丁缺失与提权痕迹。
+- 网络攻击事件：DDoS、ARP 欺骗、DNS 劫持等，特征是流量异常与解析异常。
+
+判据：先按"是否还在扩散"和"是否涉及数据外泄"两问定级，级别决定谁拍板、多久报。
+
 响应流程
 ----------------------------------------
+事件发生：运维监控人员、客服审核人员等发现问题，向上通报。
 
-事件发生
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-运维监控人员、客服审核人员等发现问题，向上通报。
+事件确认：收集事件信息，分析网络活动相关程序、日志和数据，判断事件的严重性，评估问题的严重等级，决定是否向上汇报。
 
-事件确认
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-收集事件信息、分析网络活动相关程序，日志和数据，判断事件的严重性，评估出问题的严重等级，是否向上进行汇报等。
+事件响应：各部门通力合作处理安全问题，具体解决问题，避免存在漏洞未修补、后门未清除等残留问题。
 
-事件响应
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-各部门通力合作，处理安全问题，具体解决问题，避免存在漏洞未修补、后门未清除等残留问题。
-
-事件关闭
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-处理完事件之后，需要关闭事件，并写出安全应急处理分析报告，完成整个应急过程。
-
-事件分类
-----------------------------------------
-- 病毒、木马、蠕虫事件
-- Web服务器入侵事件
-- 第三方服务入侵事件
-- 系统入侵事件
-    - 利用Windows漏洞攻击操作系统
-- 网络攻击事件
-    - DDoS / ARP欺骗 / DNS劫持等
+事件关闭：处理完之后关闭事件，并写出安全应急处理分析报告，完成整个应急过程。
 
 分析方向
 ----------------------------------------
+- 文件分析：基于变化的分析（日期、文件增改、最近使用文件）；源码分析（检查源码改动、查杀 WebShell 等后门）；系统日志与应用日志分析。
+- 日志特征匹配：分析 User-Agent，例如 ``awvs``、``burpsuite``、``w3af``、``nessus``、``openvas``；对每种攻击做关键字匹配，例如 ``select``、``alert``、``eval``；关注异常请求，如连续的 404 或 500。
+- 完整性与 rootkit：用 ``md5sum`` 检查常用命令二进制文件的哈希，判断是否被植入 rootkit。
+- 进程分析：盯 CPU 或内存长时间过高、无签名、无描述信息、路径不合法的进程；dump 系统内存分析；核对正在运行的进程与服务、父子进程关系、后台可执行文件的完整哈希、已安装应用、自动运行的持久化程序、计划任务。
+- 身份信息分析：本地与域账号用户、异常的身份验证、非标准格式的用户名；结合杀软检测记录一起看。
+- 网络与配置分析：防火墙、DNS、路由配置；监听端口与相关服务、最近建立的连接、RDP/VPN/SSH 会话；Linux SE 等配置、环境变量、注册表与 SAM 文件、内核模块。
 
-文件分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 基于变化的分析
-    - 日期
-    - 文件增改
-    - 最近使用文件 
-- 源码分析
-    - 检查源码改动
-    - 查杀WebShell等后门
-- 系统日志分析
-- 应用日志分析
-    - 分析User-Agent，e.g. ``awvs / burpsuite / w3af / nessus / openvas``
-    - 对每种攻击进行关键字匹配，e.g. ``select/alert/eval``
-    - 异常请求，连续的404或者500
-- ``md5sum`` 检查常用命令二进制文件的哈希，检查是否被植入rootkit
-
-进程分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 符合以下特征的进程
-    - CPU或内存资源占用长时间过高
-    - 没有签名验证信息
-    - 没有描述信息的进程
-    - 进程的路径不合法
-- dump系统内存进行分析
-- 正在运行的进程
-- 正在运行的服务
-- 父进程和子进程
-- 后台可执行文件的完整哈希
-- 已安装的应用程序
-- 运行着密钥或其他正在自动运行的持久化程序
-- 计划任务
-
-身份信息分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 本地以及域账号用户
-- 异常的身份验证
-- 非标准格式的用户名
-
-日志分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 杀软检测记录
-
-网络分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 防火墙配置
-- DNS配置
-- 路由配置
-- 监听端口和相关服务
-- 最近建立的网络连接
-- RDP / VPN / SSH 等会话
-
-配置分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 查看Linux SE等配置
-- 查看环境变量
-- 查看配套的注册表信息检索，SAM文件
-- 内核模块
-
-Linux应急响应
+Linux 应急排查
 ----------------------------------------
+- 最近使用文件：``find / -ctime -2``、``%UserProfile%\Recent`` 一类近期访问目录。
+- 日志位置：``/var/log/`` 下重点看 ``wtmp``（登录退出、关机重启）、``utmp``（当前登录用户）、``lastlog``（最后登录，用 ``lastlog`` 查看）、``secure``（ssh/ftp/pop3 等存取）、``cron``（定时任务）、``messages``（启动与错误）、``apache2/access.log``。
+- 配置与自启动：``/etc/passwd``（用户列表）、``/etc/init.d/``（开机启动）、``/etc/cron*``（定时任务）、``/tmp``（临时目录）、``~/.ssh``。
+- 用户与进程：``/etc/shadow``（密码相关信息）、``uptime``（登录时间）、``/etc/sudoers``（sudo 用户列表）、``netstat -ano``（可疑端口）、``w``（用户及其进程）、``crontab -l``（计划任务）、``netstat -an`` 与 ``lsof``（端口占用），以及 ``/etc/init.d``、``~/.bashrc`` 里的自启脚本。
 
-文件分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 最近使用文件 
-    - ``find / -ctime -2``
-    - ``C:\Documents and Settings\Administrator\Recent``
-    - ``C:\Documents and Settings\Default User\Recent``
-    - ``%UserProfile%\Recent``
-- 系统日志分析
-    - /var/log/
-- 重点分析位置
-    - ``/var/log/wtmp`` 登录进入，退出，数据交换、关机和重启纪录
-    - ``/var/run/utmp`` 有关当前登录用户的信息记录
-    - ``/var/log/lastlog`` 文件记录用户最后登录的信息，可用 lastlog 命令来查看。
-    - ``/var/log/secure`` 记录登入系统存取数据的文件，例如 pop3/ssh/telnet/ftp 等都会被记录。
-    - ``/var/log/cron`` 与定时任务相关的日志信息
-    - ``/var/log/message`` 系统启动后的信息和错误日志
-    - ``/var/log/apache2/access.log`` apache access log
-    - ``/etc/passwd`` 用户列表
-    - ``/etc/init.d/`` 开机启动项
-    - ``/etc/cron*`` 定时任务
-    - ``/tmp`` 临时目录
-    - ``~/.ssh``
-
-用户分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- ``/etc/shadow`` 密码登陆相关信息
-- ``uptime`` 查看用户登陆时间
-- ``/etc/sudoers`` sudo用户列表
-
-进程分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- ``netstat -ano`` 查看是否打开了可疑端口
-- ``w`` 命令，查看用户及其进程
-- 分析开机自启程序/脚本
-    - ``/etc/init.d``
-    - ``~/.bashrc``
-- 查看计划或定时任务
-    - ``crontab -l``
-- ``netstat -an`` / ``lsof`` 查看进程端口占用
-
-Windows应急响应
+Windows 应急排查
 ----------------------------------------
+- 最近使用文件：``C:\Documents and Settings\Administrator\Recent``、``C:\Documents and Settings\Default User\Recent``、``%UserProfile%\Recent``。
+- 用户：查看新增用户与弱口令；``lusrmgr.msc`` 看账户变化；``net user`` 列出当前登录账户；``wmic UserAccount get`` 列出所有账户；查看管理员对应键值。
+- 自启动：``HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run``、``Runonce``、``RunServices``、``RunServicesOnce``、``...\policies\Explorer\Run``，以及 ``HKEY_CURRENT_USER`` 下对应四项；``(ProfilePath)\Start Menu\Programs\Startup`` 启动项；``msconfig`` 启动选项卡；``gpedit.msc`` 组策略编辑器。
+- 计划任务与服务：``C:\Windows\System32\Tasks\``、``C:\Windows\SysWOW64\Tasks\``、``C:\Windows\tasks\``、``schtasks``、``taskschd.msc``、``compmgmt.msc``；启动服务用 ``services.msc``。
+- 日志与其他：``eventvwr.msc`` 看事件日志；``netstat -ano`` 看可疑端口；``tasklist`` 看可疑进程；查看系统环境变量。
 
-文件分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 最近使用文件 
-    - ``C:\Documents and Settings\Administrator\Recent``
-    - ``C:\Documents and Settings\Default User\Recent``
-    - ``%UserProfile%\Recent``
-- 系统日志分析
-    - 事件查看器 ``eventvwr.msc``
+落地步骤
+----------------------------------------
+**Step 1 先定级再动手**
 
-用户分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 查看是否有新增用户
-- 查看服务器是否有弱口令
-- 查看管理员对应键值
-- ``lusrmgr.msc`` 查看账户变化
-- ``net user`` 列出当前登录账户
-- ``wmic UserAccount get`` 列出当前系统所有账户
+做什么：用两问定级，记录时间与判定人。
 
-进程分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- ``netstat -ano`` 查看是否打开了可疑端口
-- ``tasklist`` 查看是否有可疑进程
-- 分析开机自启程序
-    - ``HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run``
-    - ``HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Runonce``
-    - ``HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServices``
-    - ``HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce``
-    - ``HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\policies\Explorer\Run``
-    - ``HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run``
-    - ``HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunOnce``
-    - ``HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServices``
-    - ``HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce``
-    - ``(ProfilePath)\Start Menu\Programs\Startup`` 启动项
-    - ``msconfig`` 启动选项卡
-    - ``gpedit.msc`` 组策略编辑器
-- 查看计划或定时任务
-    - ``C:\Windows\System32\Tasks\``
-    - ``C:\Windows\SysWOW64\Tasks\``
-    - ``C:\Windows\tasks\``
-    - ``schtasks``
-    - ``taskschd.msc``
-    - ``compmgmt.msc``
-- 查看启动服务
-    - ``services.msc``
+::
 
-日志分析
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 事件查看
-    - ``eventvwr.msc``
+    # 定级两问：是否还在扩散？是否涉及数据外泄？
+    # P1 扩散+外泄 -> 立刻上报并启动应急群
+    # P2 扩散无外泄 -> 隔离为主；P3 已停止 -> 按取证流程处理
+    date -u; hostname; whoami
 
-其他
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 查看系统环境变量
+应看到：定级结论与依据。判据：没定级就开始删文件，后面无法判断处置是否充分。
+
+**Step 2 固化证据再清理**
+
+做什么：先留存，后改动。
+
+::
+
+    # 网络与进程快照
+    ss -antp > RESULT_LOG/net.txt; ps -ef > RESULT_LOG/ps.txt; crontab -l > RESULT_LOG/cron.txt
+    # 内存与可疑文件
+    sudo dd if=/dev/mem of=RESULT_LOG/mem.bin bs=1M count=256 2>/dev/null
+    sha256sum /tmp/suspect > RESULT_LOG/suspect.sha256
+
+应看到：三份快照与样本哈希。判据：先 ``rm`` 后取证，等于毁掉唯一的证据。
+
+**Step 3 止血**
+
+做什么：断横向、保业务。
+
+::
+
+    # 隔离优先于关机；关机可能丢内存证据
+    iptables -I INPUT -s TARGET_IP -j DROP
+    # Windows 侧断开共享与远程通道，保留一个管理通道
+    net use; Get-SmbSession | Select-Object ClientComputerName
+
+应看到：可疑来源被阻断，管理通道仍可用。判据：整机拔网导致无法取证，属于处置过度。
+
+**Step 4 定位入口与持久化**
+
+做什么：按"入口—落地—持久化—外联"四段找。
+
+::
+
+    grep -Ei 'select|union|eval|base64' /var/log/nginx/access.log | tail -20
+    find /var/www -name '*.php' -newermt '-7 days' -ls
+    grep -rn "curl\|wget" /etc/cron* /etc/init.d 2>/dev/null | head
+
+应看到：可疑请求、近期落地文件、异常自启项。判据：只清掉 WebShell 不清入口，一周内必然复发。
+
+**Step 5 清除、验证、复盘**
+
+做什么：清除后必须验证干净，再出报告。
+
+::
+
+    # 复验：进程、端口、计划任务、账号、Web 目录
+    ps -ef | grep -v grep | grep suspect; ss -antp | grep LISTEN
+    ls -l /var/spool/cron/; awk -F: '$3>=1000{print $1}' /etc/passwd
+    # 报告四段：时间线、根因、处置动作、改进项（带责任人与期限）
+
+应看到：五项复验均无残留。判据：改进项写成"加强监控"，等于没复盘。
+
+效果验证
+----------------------------------------
+怎么证明这次处置真的干净，用四条证据：
+
+- 证据完整：时间线能对齐到分钟，每个结论都能指到一条原始日志或样本哈希。
+- 残留清零：进程、端口、计划任务、账号、Web 目录五项复验无异常。
+- 入口已封：导致入侵的漏洞或配置已修复，并有一次复测记录。
+- 不复发：观察两周，同类告警不再出现；同类主机已批量排查。
+
+失败时先查三件事：是否在取证前改动了系统（时间戳被写坏）；是否只处理了单台而没做横向排查；日志是否已经外发（本地可能已被清理）。
+
+常见坑
+----------------------------------------
+- 一上来就重装：根因没查清，装完再中一次。
+- 先杀进程再取证：内存里的 C2 配置与明文凭据全丢。
+- 只清单机不查横向：同一批镜像的其它主机还在跑同样的后门。
+- 报告只写现象不写根因：三个月后同类事件重复。
+- 处置不留时间戳：复盘时无法还原谁在什么时候做了什么。
+
+练习
+----------------------------------------
+1. 在一台测试机上按 Step 2 做一次证据固化，列出你会留的五类快照。
+2. 用三条命令判断一台 Linux 主机是否存在异常自启项。
+3. 写一份 P2 级事件的时间线模板，字段包括时间、动作、执行人、证据位置。
+4. 组合题：给定"WebShell 落地 + 定时外联"的场景，写出从定级到复验的完整动作序列，并说明哪一步最容易出错。
+
+小结
+----------------------------------------
+原理是先止血后取证再清除最后复盘，判据是证据完整、残留清零、入口已封、不复发，动作是先定级、先固化、再动手。
 
 参考链接
 ----------------------------------------
-- `黑客入侵应急分析手工排查 <https://xz.aliyun.com/t/1140>`_
-- `取证入门 web篇 <http://www.freebuf.com/column/147929.html>`_
-- `Windows 系统安全事件应急响应  <https://xz.aliyun.com/t/2524>`_
-- `企业安全应急响应 <https://xz.aliyun.com/t/1632>`_
-- `Technical Approaches to Uncovering and Remediating Malicious Activity <https://us-cert.cisa.gov/ncas/alerts/aa20-245a>`_
+- `NIST SP 800-61：事件响应指南 <https://csrc.nist.gov/pubs/sp/800/61/r2/final>`_
+- `CISA 事件与漏洞响应手册 <https://www.cisa.gov/resources-tools/resources/federal-government-cybersecurity-incident-and-vulnerability-response-playbooks>`_
+- `MITRE ATT&CK：防御规避 <https://attack.mitre.org/tactics/TA0005/>`_
+- `SANS 事件处理流程 <https://www.sans.org/white-papers/>`_

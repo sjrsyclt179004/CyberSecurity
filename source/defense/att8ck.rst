@@ -1,40 +1,164 @@
 ATT&CK
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-MITRE是美国政府资助的一家研究机构，该公司于1958年从MIT分离出来，并参与了许多商业和最高机密项目。其中包括开发FAA空中交通管制系统和AWACS机载雷达系统。MITRE在美国国家标准技术研究所(NIST)的资助下从事了大量的网络安全实践。
+学完这一节，你能把 ATT&CK 从"一张好看的矩阵"变成工作工具：给检测规则打技术编号、用矩阵量出覆盖缺口、用原子测试证明某个技术到底能不能被发现。
+前置知识：``logs`` 一节的日志字段与 ``detection`` 一节的 Sigma 规则结构。
+真实工作里 ATT&CK 是红蓝共用的坐标系：红队用它规划路径，蓝队用它回答"这波攻击我们看见了哪几步、漏了哪几步"。
 
-MITRE在2013年推出了ATT&CK™ 模型，它的全称是 Adversarial Tactics, Techniques, and Common Knowledge (ATT&CK)，它是一个站在攻击者的视角来描述攻击中各阶段用到的技术的模型。将已知攻击者行为转换为结构化列表，将这些已知的行为汇总成战术和技术，并通过几个矩阵以及结构化威胁信息表达式(STIX)、指标信息的可信自动化交换(TAXII)来表示。由于此列表相当全面地呈现了攻击者在攻击网络时所采用的行为，因此对于各种进攻性和防御性度量、表示和其他机制都非常有用。多用于模拟攻击、评估和提高防御能力、威胁情报提取和建模、威胁评估和分析。
+原理
+----------------------------------------
+MITRE 是美国政府资助的非营利研究机构，1958 年从 MIT 分离，参与过 FAA 空中交通管制系统、AWACS 机载雷达等项目，并在 NIST 资助下做了大量网络安全实践。2013 年 MITRE 推出 ATT&CK，全称 Adversarial Tactics, Techniques, and Common Knowledge，站在攻击者视角把已知攻击行为整理成结构化的战术与技术清单，再用矩阵、STIX 与 TAXII 表达。
 
-官方对 ATT&CK的描述是：
+官方定义可以直接背下来：
 
 ::
 
-    MITRE’s Adversarial Tactics, Techniques, and Common Knowledge (ATT&CK) is a curated knowledge base and model for cyber adversary behavior, reflecting the various phases of an adversary’s attack lifecycle and the platforms they are known to target.
+    MITRE's Adversarial Tactics, Techniques, and Common Knowledge (ATT&CK)
+    is a curated knowledge base and model for cyber adversary behavior,
+    reflecting the various phases of an adversary's attack lifecycle and
+    the platforms they are known to target.
 
+类比：Kill Chain 像给一场战役画的七个阶段地图，适合汇报；ATT&CK 像给每个阶段配的"动作字典"，适合干活。地图告诉你现在打到哪一步，字典告诉你对手具体用了哪一招、你该在哪里装摄像头。
 
-和Kill Chain等模型相比，ATT&CK的抽象程度会低一些，但是又比普通的利用和漏洞数据库更高。MITRE公司认为，Kill Chain在高维度理解攻击过程有帮助，但是无法有效描述对手在单个漏洞的行为。
+因果链：因为攻击者的动作是有限且重复的，所以可以枚举成技术；因为技术可以枚举，就可以给日志和规则打标签；因为打了标签，覆盖缺口才能被量化；因为缺口被量化，安全投入才能按缺口而不是按感觉分配。
 
-目前ATT&CK模型分为三部分，分别是PRE-ATT&CK，ATT&CK for Enterprise(包括Linux、macOS、Windows)和ATT&CK for Mobile(包括iOS、Android)，其中PRE-ATT&CK覆盖攻击链模型的前两个阶段(侦察跟踪、武器构建)，ATT&CK for Enterprise覆盖攻击链的后五个阶段(载荷传递、漏洞利用、安装植入、命令与控制、目标达成)，ATT&CK Matrix for Mobile主要针对移动平台。
+与 Kill Chain 相比，ATT&CK 的抽象层级更低，但比普通漏洞库更高。MITRE 自己也承认：Kill Chain 在高维度理解攻击过程有帮助，却无法有效描述对手针对单个漏洞的具体行为。
 
-PRE-ATT&CK包括的战术有优先级定义、选择目标、信息收集、发现脆弱点、攻击性利用开发平台、建立和维护基础设施、人员的开发、建立能力、测试能力、分段能力。
-
-ATT&CK for Enterprise包括的战术有访问初始化、执行、常驻、提权、防御规避、访问凭证、发现、横向移动、收集、数据获取、命令和控制。
-
-TTP
+覆盖范围
 ----------------------------------------
-MITRE在定义ATT&CK时，定义了一些关键对象：组织 (Groups)、软件 (Software)、技术 (Techniques)、战术 (Tactics)。
+ATT&CK 目前分三部分，各覆盖不同平台：
 
-其中组织使用战术和软件，软件实现技术，技术实现战术。例如APT28(组织)使用Mimikatz(软件)达到了获得登录凭证的效果(技术)实现了以用户权限登录的目的(战术)。整个攻击行为又被称为TTP，是战术、技术、过程的集合。
+- PRE-ATT&CK 覆盖 Kill Chain 前两阶段（侦察跟踪、武器构建），战术包括优先级定义、选择目标、信息收集、发现脆弱点、攻击性利用开发平台、建立和维护基础设施、人员的开发、建立能力、测试能力、分段能力。
+- ATT&CK for Enterprise 覆盖后五阶段（载荷传递、漏洞利用、安装植入、命令与控制、目标达成），平台包括 Windows、Linux、macOS，战术包括访问初始化、执行、常驻、提权、防御规避、访问凭证、发现、横向移动、收集、数据获取、命令和控制。
+- ATT&CK for Mobile 针对 iOS 与 Android，关注设备上的凭据、位置与敏感数据。
+
+TTP 是三个对象的合称
+----------------------------------------
+MITRE 在定义 ATT&CK 时明确了四个关键对象：组织（Groups）、软件（Software）、技术（Techniques）、战术（Tactics）。关系是：组织使用战术和软件，软件实现技术，技术实现战术。
+
+- 例：某 APT 组织（组织）使用 Mimikatz（软件）完成凭据获取（技术 T1003），达成"以合法账号登录"（战术：访问凭证）。
+- 整个行为集合称为 TTP，即 Tactics、Techniques、Procedures，是"意图 + 手法 + 具体实现"的三层描述。
+- 判据：写报告时用战术描述意图，用技术编号描述手法，用过程描述细节，三者不要混写。
+
+用途
+----------------------------------------
+ATT&CK 在实际工作中的四类用法，判据看"输出物是什么"：
+
+- 模拟攻击：按技术编号挑选可执行的动作，组织对抗演练。
+- 评估与提高防御能力：用矩阵衡量覆盖，输出缺口清单。
+- 威胁情报提取与建模：以 STIX/TAXII 表达组织、软件、技术与战术的关系，便于共享与关联。
+- 威胁评估与分析：把一起事件的观察结果映射到技术，判断对手能力与下一步可能动作。
+
+部署与使用要点
+----------------------------------------
+先把数据落地，再谈分析。最小可用组合是四件套：
+
+- ATT&CK Navigator：画覆盖层，把每个技术涂成四色（有数据有规则、有规则无验证、无规则、无数据）。
+- STIX/TAXII 数据源：``cti`` 仓库提供机器可读的完整数据，用于自建查询与比对。
+- Sigma 规则：规则里的 ``tags`` 字段写 ``attack.t1059.001``\ ，转换后仍可追溯到技术编号。
+- Atomic Red Team 与 Caldera：一个做单技术最小实现，一个做自动化对抗模拟，用来验证"规则会不会响"。
+
+分步实操
+----------------------------------------
+**Step 1 拉取技术清单，确认编号口径**
+
+做什么：把要评估的技术列表固定下来，避免不同人用不同版本。
+
+::
+
+    git clone https://github.com/mitre/cti.git
+    # 统计企业版技术数量，确认本地数据版本
+    python -c "import json;d=json.load(open('cti/enterprise-attack/enterprise-attack.json'));print(len([o for o in d['objects'] if o['type']=='attack-pattern']))"
+
+应看到：一个技术数量（千级）。判读：数量与官方矩阵对不上，说明数据是旧版本，先更新再评估，否则后面所有映射都要返工。
+
+**Step 2 给现有规则打技术标签**
+
+做什么：把已有 Sigma 规则逐条映射到技术编号。
+
+::
+
+    # 找出没有 attack 标签的规则
+    grep -L "attack.t" rules/*.yml
+    # 抽查一条规则的标签
+    grep -A3 "^tags:" rules/encoded_ps.yml
+
+应看到：一份无标签清单与一条带 ``attack.execution``、``attack.t1059.001`` 的规则。判读：无标签规则等于无法统计覆盖，先补标签再谈调优。
+
+**Step 3 建覆盖层**
+
+做什么：在 Navigator 里按技术标注状态，导出 JSON 存档。
+
+::
+
+    # 层文件里每项形如：
+    # {"techniqueID": "T1059.001", "score": 100, "comment": "规则已上线并做过原子测试"}
+    # 100=已验证 50=有规则未验证 25=仅有数据 0=无数据
+    python -c "import json;print(len(json.load(open('layer.json'))['techniques']))"
+
+应看到：层文件能被 Navigator 正常加载并按颜色渲染。判读：全绿通常意味着标注太乐观，去找三台不同角色的主机各跑一次再确认。
+
+**Step 4 用原子测试验证**
+
+做什么：挑三到五个关键技术在测试机执行，回查是否有告警。
+
+::
+
+    Invoke-AtomicTest T1059.001 -TestNumbers 1
+    Invoke-AtomicTest T1053.005
+    # 回查日志平台
+    curl -s "http://TARGET:PORT/logs-*/_search" -H 'Content-Type: application/json' \
+      -d '{"query":{"match":{"mitre_technique":"T1053.005"}},"size":5}'
+
+应看到：执行后一至两分钟内出现对应事件或告警。判读：有事件无告警是逻辑问题；无事件是采集问题；两者都归到缺口清单，不要混记。
+
+**Step 5 产出缺口报告**
+
+做什么：按战术聚合缺口，给出下一步投入建议。
+
+::
+
+    # 结果记三态，按战术分组
+    # aws:  awk -F, '$3=="miss"{print $2}' RESULT_LOG\coverage.csv | sort | uniq -c
+    执行/常驻/横向移动：缺口集中在脚本宿主与计划任务
+    凭据访问：无 LSASS 相关数据源，属于"没看"而非"没检测到"
+
+应看到：一张能直接放进汇报的缺口表。判读：缺口按"没数据"与"没规则"分开列，前者是采购与采集问题，后者才是检测工程问题。
+
+判读与效果验证
+----------------------------------------
+怎么证明这套东西真的生效，看三个可核对的证据：
+
+- 规则可追溯：随机抽十条线上规则，都能指到具体技术编号，且在矩阵上有点位。
+- 能被触发：随机抽三个技术跑原子测试，至少两个产生告警，记录时间与查询语句。
+- 缺口在收敛：同一份覆盖层隔一个季度重做，关键战术的"无数据"项数量下降。
+
+失败时先查三件事：数据是否真在采集；标签是否写在了 ``tags`` 而不是注释里；测试是否跑在规则的时间窗与主机范围内。
+
+常见坑
+----------------------------------------
+- 把矩阵当评分表：涂满绿色不代表安全，代表标注没做细。
+- 只映射战术不映射技术：战术粒度太粗，无法指导具体规则。
+- 用旧版数据做评估：技术编号会变，跨版本比对结论不成立。
+- 原子测试只在测试机跑：测试机的策略与生产不同，结论不能直接外推。
+- 缺口报告只列技术不列数据源：研发看不懂，也没法安排工作。
+
+练习
+----------------------------------------
+1. 在本地拉取 ``cti`` 仓库，统计企业版技术数与前三个战术名。
+2. 给三条已有 Sigma 规则补 ``attack`` 标签，并说明判断依据。
+3. 用 Atomic Red Team 跑 T1053.005，记录从执行到告警的耗时。
+4. 组合题：选一个"有数据但无规则"的技术，写一条 Sigma 规则并验证它会被触发，再在矩阵上把它从 25 分改到 100 分。
+
+小结
+----------------------------------------
+原理是把攻击行为枚举成可标注的技术坐标系，判据是规则能追到技术编号且能被测试触发，动作是先补标签与数据源，再用原子测试逐项验收。
 
 参考链接
 ----------------------------------------
-- `Mitre ATT&CK <https://attack.mitre.org/>`_
-- `Adversarial Threat Matrix <https://github.com/mitre/advmlthreatmatrix>`_
-- `MITRE ATT&CK：Design and Philosophy <https://www.mitre.org/sites/default/files/publications/pr-18-0944-11-mitre-attack-design-and-philosophy.pdf>`_
-- `ATT&CK一般性学习笔记 <https://bbs.pediy.com/thread-254825.htm>`_
-- `Cyber Threat Intelligence Repository expressed in STIX 2.0 <https://github.com/mitre/cti>`_
-- `sigma <https://github.com/Neo23x0/sigma>`_ Generic Signature Format for SIEM Systems
-- `caldera <https://github.com/mitre/caldera>`_  Automated Adversary Emulation
-- `RTA <https://github.com/endgameinc/RTA>`_ Red Team Automation
+- `MITRE ATT&CK <https://attack.mitre.org/>`_
+- `ATT&CK Design and Philosophy <https://www.mitre.org/sites/default/files/publications/pr-18-0944-11-mitre-attack-design-and-philosophy.pdf>`_
+- `Cyber Threat Intelligence Repository (STIX 2.0) <https://github.com/mitre/cti>`_
+- `Caldera  adversary emulation <https://github.com/mitre/caldera>`_

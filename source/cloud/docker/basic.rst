@@ -1,95 +1,138 @@
-Docker
+Docker 基础与安全基线
+========================================
+
+本节导学
 ----------------------------------------
-Docker是目前最具代表性的容器平台之一，具有持续部署与测试、跨云平台支持等优点。在基于Kubernetes等容器编排工具实现的容器云环境中，通过对跨主机集群资源的调度，容器云可提供资源共享与隔离、容器编排与部署、应用支撑等功能。
+学完本节能从零起一个容器、解释它的隔离靠什么实现、并跑完一遍安全基线检查。前置知识是镜像分层（见 ``docker/image``）与虚拟化对比（见 ``docker/virtual``）。工作中这一段是容器排查的起点：容器起不来、端口不通、权限不够，先在这里判断问题出在引擎层、镜像层还是隔离层。
 
-基本概念
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Docker有三个基本概念，镜像（Image）、容器（Container）、仓库（Repository）。镜像是一个只读的模版，由一组文件系统通过Union FS技术组成。
-
-镜像是静态的定义，容器是从镜像创建的运行实例。容器的本质是进程，拥有自己独立的命名空间。
-
-仓库（Repository） 是集中存放镜像文件的场所，用于存储、分发镜像。
-
-容器可以被启动、开始、停止、删除，每个容器都是相互隔离的，可以把容器看做是一个简易版的 Linux 环境（包括root用户权限、进程空间、用户空间和网络空间等）和运行在其中的应用程序。
-
-组成
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Docker引擎由如下主要组件构成：Docker客户端（Docker Client）、Docker守护进程（Docker daemon）、containerd以及RunC，它们共同负责容器的创建和运行。
-
-Docker Client是和Docker Daemon建立通信客户端，Docker Client可以通过http/unix socket等方式Daemon建立通信。
-
-Docker Daemon是容器管理的守护进程，在宿主机运行，作为服务端接受来自客户端的请求，主要功能包括镜像管理、镜像构建、REST API、身份验证、安全、核心网络以及编排。Docker daemon通过位于 ``/var/run/docker.sock`` 的本地 IPC/Unix socket 来实现Docker远程API，默认非TLS网络端口为2375，TLS默认端口为2376。
-
-containerd 是容器技术标准化之后出现的，用于将容器运行时从 Docker Daemon 剥离。containerd 主要职责是镜像管理、容器执行。
-
-RunC 是 Docker 按照OCF标准制定的一种具体实现，实现了容器启动与停止、资源隔离等功能。
-
-数据
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Docker的数据主要分为持久化和非持久化数据，默认情况下非持久化存储是自动创建生命周期与容器相同，删除容器也会删除非持久化数据，在Linux环境下，非持久化数据默认存储于 ``/var/lib/docker/`` 下。
-
-网络
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Docker网络架构源自一种叫作容器网络模型的方案，主要由CNM、Libnetwork、网络驱动构程。
-
-安全风险与安全机制
+原理
 ----------------------------------------
-在考虑Docker安全性的时候主要考虑以下几点
+Docker 有三个基本概念：镜像、容器、仓库。镜像是只读模板，由一组文件系统通过 Union FS 组成；容器是从镜像创建的运行实例；仓库是集中存放镜像并用于分发的场所。
 
-- 内核本身的安全性及其对命名空间和cgroups的支持
-- Docker守护进程本身的攻击面
-- 内核的“强化”安全功能以及它们如何与容器进行交互
+镜像与容器的定性：镜像是静态定义，容器是动态运行体。容器的本质是进程，拥有自己独立的命名空间；每个容器相互隔离，可以把它看成一个简易的 Linux 环境（含 root 权限、进程空间、用户空间、网络空间）加上运行在其中的应用。
 
-Docker安全基线
+类比：镜像是菜谱，容器是照菜谱做出来的那道菜，仓库是菜谱库。改菜谱不影响已上桌的菜；同一份菜谱能做很多盘，但每盘的调料碗（可写层）是各自的。
+
+引擎由四个组件串起来，出问题时按这个顺序查：
+
+- Docker Client：与守护进程通信的客户端，走 HTTP 或 Unix socket。
+- Docker Daemon：宿主机上的守护进程，负责镜像管理、镜像构建、REST API、身份验证、安全、核心网络与编排；本地 socket 位于 ``/var/run/docker.sock``，非 TLS 端口默认 2375，TLS 端口默认 2376。
+- containerd：容器标准化后剥离出来的一层，负责镜像管理与容器执行。
+- runc：按 OCI 标准实现的运行时，负责容器启动停止与资源隔离。
+
+数据分两类：持久化数据与临时数据。临时数据随容器自动创建、生命周期与容器相同，删容器即删数据，Linux 下默认位于 ``/var/lib/docker/``。网络架构源自容器网络模型方案，主要由 CNM、Libnetwork 与网络驱动构成本。
+
+隔离机制就是攻击面，四条必须记住：
+
+- namespace：进程、网络、挂载、用户隔离，容器内看不到别的容器的进程与套接字，也拿不到对方的接口特权。
+- cgroup：限制 CPU、内存、IO 与进程数，防止单个容器耗尽资源；对多租户平台尤其重要，这也是抵御资源耗尽型拒绝服务的关键。
+- capability：默认容器 root 的能力远小于真 root，默认拒绝挂载操作、原始套接字访问、设备节点创建、修改文件属主与不可变标志、内核模块加载。
+- seccomp 与 AppArmor、SELinux：限制系统调用与文件访问路径，默认放行白名单而非黑名单。
+
+守护进程本身是最大攻击面：它需要 root 权限，允许在宿主与容器间共享目录；把宿主根目录挂进容器后，容器可以不受限制地修改宿主机文件系统。因此只允许受信任的用户控制守护进程，通过 Web 服务调 Docker API 时必须严格校验参数。
+
+分步实操
+----------------------------------------
+Step 1：确认引擎与组件
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-|benchsec|
+::
 
-内核命名空间/namespace
+    docker version
+    docker info --format '{{.ServerVersion}} {{.Driver}} {{.CgroupVersion}} {{.SecurityOptions}}'
+    systemctl status docker --no-pager | head -5
+
+应看到：``docker version`` 同时有 Client 与 Server 两段，版本一致；``docker info`` 输出的 ``SecurityOptions`` 含 ``seccomp`` 与 ``apparmor`` 或 ``selinux``。只有 Client 段说明连不上守护进程，先查 socket 与权限。
+
+Step 2：起一个容器并读它的状态
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Docker容器与LXC容器非常相似，并且具有相似的安全特性。当使用docker运行启动容器时，Docker会在后台为容器创建一组命名空间和控制组。
+::
 
-命名空间提供了一个最直接的隔离形式：在容器中运行的进程看不到或者无法影响在另一个容器或主机系统中运行的进程。
+    docker pull IMAGE
+    docker run -d --name webapi -p PORT:80 IMAGE
+    docker ps --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
+    docker logs --tail 20 webapi
+    docker inspect webapi --format '{{.State.Status}} {{.State.Pid}} {{.HostConfig.RestartPolicy.Name}}'
 
-每个容器也有自己的网络堆栈，这意味着一个容器不能获得对另一个容器的套接字或接口的特权访问。当然，如果主机系统相应设置，容器可以通过各自的网络接口交互。如果为容器指定公共端口或使用链接时，容器之间允许IP通信。
+应看到：``docker ps`` 里容器状态为 ``Up``，端口映射形如 ``0.0.0.0:PORT->80/tcp``；``docker inspect`` 的 ``State.Pid`` 是宿主上的真实 pid，用它可以在宿主 ``/proc`` 下直接看这个容器（这也是取证思路）。
 
-它们可以相互ping通，发送/接收UDP数据包，并建立TCP连接，但是如果需要可以限制它们。从网络体系结构的角度来看，给定Docker主机上的所有容器都位于网桥接口上。这意味着它们就像通过普通的以太网交换机连接的物理机器一样。
-
-Control Group
+Step 3：数据与网络
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-控制组是Linux容器的另一个关键组件，主要作用是实施资源核算和限制。 
+::
 
-Cgroup 提供了许多有用的度量标准，但也有助于确保每个容器都能获得公平的内存，CPU和磁盘I/O; 更重要的是单个容器不能通过耗尽资源的方式来降低系统的性能。
+    docker run -d --name data -v demo-vol:/data IMAGE
+    docker volume ls
+    docker network ls
+    docker network inspect bridge --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
 
-因此，尽管 Cgroup 不能阻止一个容器访问或影响另一个容器的数据和进程，但它们对于抵御一些拒绝服务攻击是至关重要的。它们对于多租户平台尤其重要，例如公共和私人PaaS，即使在某些应用程序开始行为不当时也能保证一致的正常运行时间（和性能）。
+应看到：``docker volume ls`` 出现 ``demo-vol``；``bridge`` 网络里列出容器名与 ``172.17.x.x/16`` 地址。删掉容器后卷仍在，删掉卷数据才消失——这一步验证"容器无状态"的边界。
 
-守护进程的攻击面
+Step 4：实测隔离强度
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-使用Docker运行容器意味着运行Docker守护进程，而这个守护进程当前需要root权限，因此，守护进程是需要考虑的一个地方。
+::
 
-首先，只有受信任的用户才能被允许控制Docker守护进程。具体来说，Docker允许您在Docker主机和访客容器之间共享一个目录;它允许你这样做而不限制容器的访问权限。这意味着可以启动一个容器，其中/host目录将成为主机上的/目录，容器将能够不受任何限制地改变主机文件系统。
+    docker run --rm IMAGE cat /proc/1/cgroup
+    docker run --rm IMAGE cat /proc/self/status | grep -i -E 'capeff|seccomp'
+    docker run --rm --privileged IMAGE cat /proc/self/status | grep -i capeff
+    docker run --rm IMAGE mount | head -3
 
-这具有很强的安全意义：例如，如果通过Web服务器测试Docker以通过API配置容器，则应该更加仔细地进行参数检查，以确保恶意用户无法传递制作的参数，从而导致Docker创建任意容器。
+应看到：普通容器的 ``CapEff`` 明显小于 ``--privileged`` 的近全 1 值；``mount`` 里出现 ``overlay on /`` 或 ``/var/lib/docker/overlay2/...``。两者差值就是"容器 root 与宿主 root"的差距。
 
-守护进程也可能容易受到其他输入的影响，例如从具有docker负载的磁盘或从具有docker pull的网络加载映像。
-
-最终，预计Docker守护进程将运行受限特权，将操作委托给审核良好的子进程，每个子进程都有自己的（非常有限的）Linux功能范围，虚拟网络设置，文件系统管理等。也就是说，很可能，Docker引擎本身的部分将在容器中运行。
-
-Capability
+Step 5：守护进程攻击面
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-默认情况下，Docker采用Capability机制来实现用户在以root身份运行容器的同时，限制部分root的操作。
+::
 
-在大多数情况下，容器不需要真正的root权限。因此，Docker可以运行一个Capability较低的集合，这意味着容器中的root比真正的root要少得多。例如：
+    ls -l /var/run/docker.sock
+    ss -lntp | grep -E ':2375|:2376'
+    docker -H tcp://TARGET:2375 version
+    docker run --rm -v /:/host IMAGE ls /host
 
-- 否认所有挂载操作
-- 拒绝访问原始套接字（防止数据包欺骗）
-- 拒绝访问某些文件系统操作，如创建新的设备节点，更改文件的所有者或修改属性（包括不可变标志）
-- 拒绝模块加载
-- 其他
+应看到：socket 属主通常是 ``root:docker`` 且权限 ``srw-rw----``；``ss`` 无输出说明未开远程端口。最后一条能列出宿主根目录，说明当前身份对守护进程有完全控制权，等价于宿主 root。
 
-这意味着，即使入侵者在容器内获取root权限，进一步攻击也会困难很多。默认情况下，Docker使用白名单而不是黑名单，去除了所有非必要的功能。
-
-Seccomp
+Step 6：跑一遍基线检查
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Docker使用Seccomp来限制容器对宿主机内核发起的系统调用。
+::
 
-.. |benchsec| image:: ../../images/docker-sec-bench.png
+    docker run --rm --net host --pid host --userns host --cap-add audit_control \
+      -e DOCKER_CONTENT_TRUST=$DOCKER_CONTENT_TRUST \
+      -v /etc:/etc:ro -v /usr/bin/docker-containerd:/usr/bin/docker-containerd:ro \
+      -v /var/lib:/var/lib:ro -v /var/run/docker.sock:/var/run/docker.sock:ro \
+      IMAGE docker/docker-bench-security
+
+应看到：输出按 CIS 条目编号分组，``[WARN]`` 是要处理项，``[PASS]`` 是已满足项。重点看 2.x 守护进程配置、4.x 镜像与构建、5.x 运行时。
+
+验证与判读
+----------------------------------------
+四条验收标准，逐条对照：
+
+- 能起容器并读日志：``docker ps`` 有 ``Up`` 且 ``docker logs`` 有业务输出。
+- 能说明隔离机制：任意容器内 ``capsh --print`` 的 ``Current`` 能力集与宿主对比，能指出少了哪几项。
+- 能定位端口问题：``docker port webapi`` 与宿主 ``ss -lntp | grep PORT`` 对上，说明映射生效；不通则先查宿主防火墙与容器内监听地址。
+- 基线有结论：``docker-bench-security`` 的 ``WARN`` 项按"可立即修、需评估、接受风险"三类归档。
+
+失败时先查三件事：容器状态（``docker ps -a`` 与 ``docker logs``）、镜像是否真的拉下来（``docker images`` 的 digest）、宿主机端口与网络（``ss``、``iptables -t nat -L -n``）。
+
+常见坑
+----------------------------------------
+- 容器起不来只看 ``docker ps``：容器已退出不在列表里，要用 ``docker ps -a`` 加 ``docker logs``。
+- 以为 ``-p PORT:80`` 就会监听 80：容器内应用必须监听 ``0.0.0.0``，监听 ``127.0.0.1`` 时映射无效。
+- 把数据写进容器可写层：删容器数据即丢，重要数据必须走卷或绑定挂载。
+- 用 ``--privileged`` 图省事：同时打开设备访问与全部 capability，等于放弃隔离。
+- 在容器里 ``systemctl``：精简镜像没有 systemd，服务管理要走容器入口命令。
+
+练习
+----------------------------------------
+- 起两个容器，用 ``docker network inspect`` 说明它们如何在同网段互通，再断开网络验证。
+- 把 ``CapEff`` 十六进制值换算成能力清单，指出被默认裁掉的挂载与模块加载能力。
+- 用 ``--user 1000:1000`` 起同一个镜像，观察哪些目录写入失败，说明为什么"非 root 运行"常需要配套改文件属主。
+- 组合题：起一个只读根文件系统、加 ``--tmpfs /tmp``、不给网络的容器，让应用仍能正常响应，并说明这种配置堵住了哪些攻击链。
+
+小结
+----------------------------------------
+镜像是模具、容器是进程；隔离靠 namespace、cgroup、capability 与 seccomp 四层叠加。判断问题的顺序是引擎、镜像、隔离，判定安全性的依据是基线报告的 WARN 项。
+
+参考链接
+----------------------------------------
+- `Docker 官方文档：Docker 概述 <https://docs.docker.com/get-started/docker-overview/>`_
+- `Docker 官方安全文档 <https://docs.docker.com/engine/security/>`_
+- `docker-bench-security <https://github.com/docker/docker-bench-security>`_
+- `CIS Docker Benchmark <https://www.cisecurity.org/benchmark/docker>`_

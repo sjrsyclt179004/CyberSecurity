@@ -1,7 +1,19 @@
 SIEM
 ========================================
 
-SIEM（Security Information and Event Management）把分散的日志集中采集、规范化与存储，用关联规则和检索能力支撑检测、调查与合规。它的核心不是买来的产品，而是数据治理与用例运营。
+本节导学
+----------------------------------------
+学完这一节，你能独立完成一条日志的接入、解析、关联、告警与验证闭环，并能判断"平台没告警"到底是没攻击还是没数据。
+前置知识：``logs`` 一节的字段规范、``detection`` 一节的规则结构。
+真实工作里，SIEM 的核心不是买来的产品，而是数据治理与用例运营：同样一套平台，有人只能查日志，有人能用它在一小时内定位入口与影响面。
+
+原理
+----------------------------------------
+SIEM（Security Information and Event Management）把分散的日志集中采集、规范化与存储，用关联规则和检索能力支撑检测、调查与合规。
+
+类比：SIEM 像城市的交通指挥中心。各个路口（数据源）先把车流报上来，指挥中心统一口径（字段模型）后才能在一张屏上看见全城；某个路口断路（采集失败）如果没人发现，屏幕上看起来只是"车变少了"。
+
+因果链：因为日志分散在几十种设备里，所以要集中；因为格式各异，所以要规范化；因为单条事件没有意义，所以要关联；因为关联会产生大量误报，所以要有分级与运营。四步缺一步，平台就退化成"能搜文本的硬盘"。
 
 核心功能
 ----------------------------------------
@@ -21,12 +33,107 @@ SIEM（Security Information and Event Management）把分散的日志集中采�
 
 接入优先级
 ----------------------------------------
-- 第一优先：身份与边界，域控或身份提供方、VPN、防火墙、代理，这些来源能串起“谁从哪来”。
+- 第一优先：身份与边界，域控或身份提供方、VPN、防火墙、代理，这些来源能串起"谁从哪来"。
 - 第二优先：关键服务器与数据库的审计日志，尤其是对外提供服务的资产。
 - 第三优先：云审计日志与对象存储访问日志，覆盖配置变更与数据访问。
 - 第四优先：终端与 EDR 遥测，量大但价值高，通常做聚合后入湖。
 - 第五优先：应用业务日志，重点接入认证、授权、导出与风控事件。
 - 其余数据源按用例驱动接入，先有检测需求再接日志，避免反向操作。
+
+部署与配置要点
+----------------------------------------
+最小可用环境（单机 Elastic 加 Kibana，够写完一条完整用例）：
+
+::
+
+    docker run -d --name siem -p PORT:9200 -p PORT2:5601 \
+      -e discovery.type=single-node -e xpack.security.enabled=false \
+      -e ES_JAVA_OPTS="-Xms2g -Xmx2g" docker.elastic.co/elasticsearch/elasticsearch:8.13.0
+    # 建索引模板：至少规范 @timestamp、host.name、user.name、source.ip
+    curl -s -XPUT "http://TARGET:PORT/_index_template/INDEX" \
+      -H 'Content-Type: application/json' -d '{"index_patterns":["INDEX-*"]}'
+
+应看到：``{"acknowledged":true}``。判读：模板没建就灌数据，字段类型会被首条日志固定（例如 IP 被识别成 text），后面所有聚合都做不准。
+
+分步实操
+----------------------------------------
+**Step 1 接入一条日志并确认解析**
+
+做什么：把一份 Syslog 或 JSON 日志灌进去，检查字段是否落在预期位置。
+
+::
+
+    curl -s -XPOST "http://TARGET:PORT/INDEX/_doc" -H 'Content-Type: application/json' \
+      -d '{"@timestamp":"2026-01-01T10:00:00Z","host":{"name":"HOST_A"},
+           "event":{"code":4625,"action":"logon_failed"},"user":{"name":"USER_A"},
+           "source":{"ip":"TARGET_IP"}}'
+    curl -s "http://TARGET:PORT/logs-lab/_search?size=1&pretty" | head -30
+
+应看到：命中一条文档，字段路径与模板一致。判读：字段被塞进 ``message`` 里说明解析器没匹配，先修 grok 再谈规则。
+
+**Step 2 写一条关联规则**
+
+做什么：把"多次失败后成功"这条链配成告警。
+
+::
+
+    # 伪查询（按你的后端替换语法）
+    # event.action in ("logon_failed") and user.name=USER_A  | stats count by source.ip
+    # 阈值：5 分钟内失败 >= 10，随后 10 分钟内出现 logon_success
+    curl -s "http://TARGET:PORT/logs-*/_search" -H 'Content-Type: application/json' -d '
+    {"size":0,"query":{"bool":{"filter":[
+      {"term":{"event.action":"logon_failed"}},
+      {"range":{"@timestamp":{"gte":"now-5m"}}}]}},
+     "aggs":{"by_ip":{"terms":{"field":"source.ip","size":10}}}}'
+
+应看到：按源 IP 的失败计数桶。判读：桶里全是同一网段的正常业务账号，说明这条规则需要按账号维度再加约束。
+
+**Step 3 造数据验证告警**
+
+做什么：用测试账号制造真实失败与成功，观察告警是否产生。
+
+::
+
+    for i in $(seq 1 12); do sshpass -p 'wrong' ssh -o StrictHostKeyChecking=no USER_A@TARGET true; done
+    sshpass -p 'right' ssh USER_A@TARGET true
+    # 平台侧确认告警
+    curl -s "http://TARGET:PORT/.alerts-*/_search?q=rule:brute_force_then_success&size=1"
+
+应看到：一条告警，含账号、源 IP、失败次数、成功时间。判读：有原始事件无告警是规则问题；两者都无是接入问题，回到 Step 1。
+
+**Step 4 富化与分派**
+
+做什么：让告警自带处置所需信息，并路由到正确的人。
+
+::
+
+    # 富化字段：资产归属、业务等级、责任人、情报信誉、历史告警数
+    # 路由规则示意：核心资产 -> 值班电话；测试资产 -> 工单低优先级
+    # 每个告警必须能回答：影响谁、谁负责、处置动作是什么
+
+应看到：值班员打开告警即可判断，而不必再查三个系统。判读：需要人工补五个字段才能判断的告警，属于富化没做完。
+
+**Step 5 容量与质量度量**
+
+做什么：每周统计一次，决定加、改、下线。
+
+::
+
+    # 关键五数：日均事件量、解析失败率、规则命中量、告警确认率、MTTD/MTTR
+    curl -s "http://TARGET:PORT/_cat/indices/logs-*?v&h=index,docs.count,store.size"
+
+应看到：索引量级与增长趋势。判读：解析失败率超过 1% 就要停下加规则，先修解析；某规则命中占比超过三成且确认率低于两成，直接降级。
+
+判读与效果验证
+----------------------------------------
+怎么证明 SIEM 真的在工作，用四条证据：
+
+- 数据在：任意数据源的最近 15 分钟能在平台检索到，且字段非空。
+- 规则会响：至少一条关联规则被制造的测试事件触发，含规则 ID 与聚合结果。
+- 断流可见：停掉采集 10 分钟，出现"数据缺口"告警，恢复后自动补传。
+- 处置闭环：一条告警从产生到关闭有完整记录（谁看、做了什么、结果如何）。
+
+失败时先查三件事：字段类型是否被首条日志固定（导致范围查询失效）；时区是否统一 UTC；规则时间窗是否小于采集延迟。
 
 规则与用例管理
 ----------------------------------------
@@ -49,9 +156,20 @@ SIEM（Security Information and Event Management）把分散的日志集中采�
 ----------------------------------------
 SIEM 负责发现与聚合，SOAR 负责把处置编排成流程，EDR 负责终端侧的取证与阻断。三者打通后，一条告警可以自动富化资产归属与情报命中，再由人工确认触发隔离或封禁，处置结果回写 SIEM 形成闭环。
 
+练习
+----------------------------------------
+1. 起一套单机 Elastic，接入一份 JSON 日志并验证字段路径正确。
+2. 写一条"5 分钟内失败 10 次后成功"的规则，用脚本制造流量验证。
+3. 统计三类日志的解析失败率，给出修复顺序。
+4. 组合题：把一条规则从阈值型改成序列型（失败—成功—创建服务），说明时间窗与状态存储的取舍。
+
+小结
+----------------------------------------
+原理是采集、规范化、关联、运营四步因果链，判据是数据可查、规则会响、断流会告警、处置有闭环，动作是先修解析与字段再做规则。
+
 参考链接
 ----------------------------------------
-- `Sigma <https://github.com/SigmaHQ/sigma>`_
-- `MITRE ATT&CK <https://attack.mitre.org/>`_
 - `Elastic Common Schema <https://www.elastic.co/guide/en/ecs/current/index.html>`_
+- `Sigma <https://github.com/SigmaHQ/sigma>`_
 - `NIST SP 800-92：日志管理指南 <https://csrc.nist.gov/pubs/sp/800/92/final>`_
+- `MITRE ATT&CK <https://attack.mitre.org/>`_

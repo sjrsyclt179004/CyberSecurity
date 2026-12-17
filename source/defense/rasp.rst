@@ -1,27 +1,144 @@
 RASP
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-RASP（Runtime Application Self-Protection）由Gartner在2014年引入，是一种应用层的安全保护技术。
+学完这一节，你能给一个 Java 或 PHP 应用装上 RASP 探针，用真实攻击验证它能在应用内部拦住注入与命令执行，并说清它和 WAF 的边界。
+前置知识：``waf`` 一节的流量侧防护、``baseline`` 一节的运行时基线。
+真实工作里，RASP 的价值在于"能看见函数调用与堆栈"：同一个 payload 穿过 WAF 之后，应用层仍然能在执行前一步拦住它。
+
+原理
+----------------------------------------
+RASP（Runtime Application Self-Protection）由 Gartner 在 2014 年引入，是一种应用层的安全保护技术：以 Agent 形式运行在应用进程内，通过插桩（hook）关键函数，在参数进入危险操作（SQL 执行、命令执行、反序列化、文件读写）之前判断是否越权或异常，并阻断。
+
+类比：WAF 是门口安检，RASP 是车间里的质检员。安检看不到零件内部，质检员能摸到每个零件的尺寸；但如果零件本身就是被盗的（业务逻辑问题），质检员也看不出来。
+
+因果链：因为流量侧看不到参数进入函数后的真实形态（解码、拼接、二次编码），所以会漏；因为应用内能看到变量与调用栈，所以能精确判断；因为插桩有性能与兼容成本，所以要评估业务影响；因为攻击者会研究探针，所以要防卸载与防探测。四步决定了 RASP 是"高精度、高耦合"的选择。
+
+与其他防护的位置关系
+----------------------------------------
+- WAF：在 HTTP 层做请求匹配，先于应用执行，覆盖广、部署简单，但对编码与业务上下文不敏感。
+- RASP：在应用内部做执行级判断，能看到最终参数与堆栈，精度高，但与语言、框架、版本强耦合。
+- EDR：在系统层看进程行为，能发现异常子进程与外联，但不理解应用语义。
+- 判据：能否改代码决定选型；能改代码时优先修复漏洞，RASP 用于争取时间与兜底。
+
+分类与判断
+----------------------------------------
+按部署方式分两类：Agent 模式（独立进程外挂，随应用启动加载）与 SDK 模式（以库的形式编进应用）。判据：Agent 模式便于统一升级，SDK 模式对启动参数控制更细。
+
+按检测原理分三类：插桩 hook（在函数入口拦截参数，精度最高）、字节码增强（启动时改写类，兼容性依赖版本）、流量旁路（本质是本地 WAF，精度最低）。判据：能拿到函数参数与堆栈的才算真正的 RASP。
+
+按能力覆盖分三类：注入类（SQL、命令、表达式）、反序列化、文件与 SSRF。判据：只覆盖 SQL 注入的方案，遇到反序列化仍然无能为力。
+
+关键动作清单
+----------------------------------------
+- 兼容性评估：语言版本、框架版本、是否有自定义类加载器、是否有热部署。
+- 性能基线：开启前后对比 QPS、P95 延迟、GC 频率，设定可接受阈值。
+- 模式选择：先"只记录不阻断"，观察误报，再逐条开阻断。
+- 白名单治理：对已知安全的调用点加白，收敛到类 + 方法 + 参数级。
+- 防卸载：限制探针文件与配置的修改权限，监控探针被停用。
+- 应急开关：出问题能一键降级为观察模式，不必重启全集群。
+
+落地步骤
+----------------------------------------
+**Step 1 部署探针（以 OpenRASP 思路为例）**
+
+做什么：给测试应用加挂 Agent，先只记录。
+
+::
+
+    # JVM 启动参数挂载（路径按实际安装位置替换）
+    java -javaagent:/opt/rasp/rasp.jar \
+      -Dlog4j.rasp.configuration=/opt/rasp/rasp.properties \
+      -jar APP.jar
+    # 观察模式：全部规则为 log 而非 block
+    grep -E '^hook.mode|^plugin.mode' /opt/rasp/rasp.properties
+
+应看到：应用正常启动，探针上报心跳。判据：启动失败先看 ``-javaagent`` 路径与 JDK 版本是否匹配，这是最常见的部署问题。
+
+**Step 2 制造一次攻击并确认拦截**
+
+做什么：对应用的注入点发一条 payload，看探针是否记录。
+
+::
+
+    curl -s "http://TARGET:PORT/api/item?id=1%27%20or%201%3D1--" -o /dev/null -w '%{http_code}\n'
+    # 回查 RASP 日志（日志路径按实际配置）
+    tail -20 /opt/rasp/logs/rasp.log | grep -Ei 'sql|algorithm|attack'
+
+应看到：日志里有攻击类型、命中插件、堆栈与参数。判据：应用返回 200 且日志无记录，说明 hook 点没生效（框架未适配或类被自定义加载器加载）。
+
+**Step 3 从记录切到阻断**
+
+做什么：对确认稳定的插件开阻断，观察业务。
+
+::
+
+    # 只对 SQL 注入与命令执行开阻断，其余保持记录
+    # plugin.block.sql=true
+    # plugin.block.command=true
+    curl -s -o /dev/null -w 'attack:%{http_code}\n' "http://TARGET:PORT/api/item?id=1%27%20or%201%3D1--"
+    curl -s -o /dev/null -w 'normal:%{http_code}\n' "http://TARGET:PORT/api/item?id=1"
+
+应看到：``attack`` 被拒（4xx 或业务错误页），``normal`` 正常。判据：正常请求也被拦，先查是否把参数校验规则写成了全量正则。
+
+**Step 4 白名单与性能**
+
+做什么：把误报收敛，把性能量化。
+
+::
+
+    # 白名单到类与方法级
+    # whitelist: com.example.report.SqlBuilder#build
+    # 压测对比（同一脚本，开关各跑一次）
+    ab -n 2000 -c 50 "http://TARGET:PORT/api/item?id=1"
+
+应看到：P95 延迟增幅在阈值内（通常个位数百分比），误报显著下降。判据：延迟翻倍说明钩子点过密，先减少 hook 范围而不是直接关掉。
+
+**Step 5 防卸载与告警**
+
+做什么：让"探针被停用"本身成为告警。
+
+::
+
+    # 监控项：探针心跳丢失、配置文件被改、启动参数被去掉
+    grep -c 'heartbeat' /opt/rasp/logs/rasp.log
+    # 变更审计：启动脚本、容器 entrypoint、探针目录权限
+
+应看到：心跳停止 5 分钟内触发告警。判据：攻击者能静默停掉探针，等于这套防护可以直接删掉。
+
+效果验证
+----------------------------------------
+怎么证明 RASP 真的生效，用四条证据：
+
+- 拦得住：注入、命令执行、反序列化三类 payload 各一条，被阻断且日志有堆栈。
+- 不误伤：核心业务接口回归通过率 100%，误报白名单有记录与到期时间。
+- 性能可接受：压测 P95 延迟增幅在约定阈值内，GC 无异常。
+- 防卸载：停用探针或改配置会触发告警，恢复后心跳正常。
+
+失败时先查三件事：hook 点是否覆盖实际框架（用了非主流 ORM 或自研数据层）；探针是否被应用的自定义类加载器隔离；规则是否处于 log 模式而被误以为在阻断。
+
+常见坑
+----------------------------------------
+- 拿 RASP 当修复：漏洞仍在，只是被挡住，代码改完后忘记下线规则。
+- 一上线就全阻断：误伤面大，业务回滚后项目搁置。
+- 只测一种框架：生产用了另一个 ORM，hook 点完全没覆盖。
+- 不评估性能：高峰时段延迟升高，被迫整体关闭。
+- 没有防卸载：一个管理员权限就能让防护消失。
+
+练习
+----------------------------------------
+1. 给一个测试 Java 应用挂载 RASP，确认心跳与日志上报正常。
+2. 用一条 SQL 注入 payload 验证拦截，记录命中插件与堆栈信息。
+3. 压测开启前后各一次，比较 P95 延迟与错误率。
+4. 组合题：设计一条"WAF 放行但 RASP 拦截"的验证用例，说明这种差异为什么能证明 RASP 的独立价值。
+
+小结
+----------------------------------------
+原理是在应用进程内插桩关键函数并在危险操作前判断，判据是拦得住、不误伤、性能可接受、防卸载有效，动作是先记录后阻断、先小范围再全量。
 
 参考链接
 ----------------------------------------
-
-厂商
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `OpenRASP <https://rasp.baidu.com/>`_
-- `Micro Focus <https://www.microfocus.com/en-us/products/application-defender/features>`_
-- `Prevoty <https://www.prevoty.com/>`_
-- `waratek <https://www.waratek.com/application-security-platform/>`_
-- `OWASP AppSensor <http://appsensor.org/>`_
-- `Shadowd <https://shadowd.zecure.org/overview/introduction/>`_
-- `immun <https://www.immun.io/features>`_
-- `Contrast Security <https://www.contrastsecurity.com/runtime-application-self-protection-rasp>`_
-- `Signal Sciences <https://www.signalsciences.com/rasp-runtime-application-self-protection/>`_
-- `BrixBits <http://www.brixbits.com/security-analyzer.html>`_
-
-Blog
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- `Python RASP 工程化 一次入侵的思考 <https://mp.weixin.qq.com/s/icWaHsC6dzlclxfLhvQjYA>`_
-- `浅谈RASP技术攻防之基础篇 <https://www.freebuf.com/articles/web/197823.html>`_
+- `OpenRASP 官方文档 <https://rasp.baidu.com/doc/>`_
+- `OWASP AppSensor <https://owasp.org/www-project-appsensor/>`_
+- `OWASP Top 10 <https://owasp.org/www-project-top-ten/>`_

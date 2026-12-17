@@ -1,34 +1,133 @@
-Wi-Fi
+Wi-Fi：802.11 与四类攻击
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-Wi-Fi又称“无线热点”或“无线网络”，是Wi-Fi联盟的商标，一个基于IEEE 802.11标准的无线局域网技术。
+学完本节，你能说出 WPA2 四次握手抓到了哪四帧、为什么抓到握手包就能离线爆破、KRACK 与 Dragonblood 分别打的是哪个环节，并能用 aircrack-ng 系列命令把"抓握手包到验证口令"这条链跑通。前置是 basic 的以太网帧与 ssl 的密钥派生概念。真实工作中这一页用于无线评估取证，以及解释为什么 WPA3 与 PMF 之后原来的手法会失效。
 
-攻击
+原理：先认证、再派生密钥、再加密
 ----------------------------------------
+Wi-Fi 又称"无线热点"或"无线网络"，是 Wi-Fi 联盟的商标，是一个基于 IEEE 802.11 标准的无线局域网技术。与有线不同，介质是开放的：任何处在覆盖范围内的人都能收到帧，安全性完全依赖链路层加密。
 
-暴力破解
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-WiFi密码是基于预置的秘钥，可以通过抓取报文的方式在本地快速的批量进行密码爆破尝试。
+用会议室类比：有线网像独立办公室，进门要过门禁；无线像开放式会议室，谁站在门口都能听见，所以只能约定"大家说话用密语"。密语由口令派生（PSK），每次开会再临时协商一个本次专用的会话密钥——协商过程就是四次握手。
 
-伪造热点
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-AP可以动态的广播自己，客户也可以主动发送探针请求。可以伪造AP发送对探针请求的响应包，来让客户端错误的识别。
+因果链：口令是预置的、不变的，而每个人都能录下协商过程。于是攻击变成"离线比对"：用候选口令算出 PSK，再验证它能否推出握手里的会话密钥。握手包里含有足够的信息做这种验证，所以抓包一次就能无限次试口令——这是 WPA2-PSK 的结构性弱点，不是实现 bug。
 
-秘钥重装攻击
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-该漏洞由Vanhoef发现。Wi-Fi在握手时双方会更新秘钥，该攻击通过重放握手信息，令客户端重新安装相同的秘钥。
+四次握手与可被离线验证的原因
+----------------------------------------
+1. AP 发出 ``EAPOL 1/4``\ （（ANonce），客户端据此生成 SNonce。
+2. 客户端回 ``EAPOL 2/4``\ （（SNonce 加 MIC），AP 由此派生出 PTK 并校验 MIC。
+3. AP 回 ``EAPOL 3/4``\ （（安装密钥、GTK 加密下发、MIC）。
+4. 客户端回 ``EAPOL 4/4``\ （（确认）。
 
-Dragonblood
+第 1、2 帧就够做离线爆破：知道 SSID、ANonce、SNonce、AP 与客户端的 MAC，就能对每个候选口令算出 PMK，再派生 PTK 并校验第 2 帧的 MIC。PMKID 是另一条更省事的路径——部分 AP 在 ``EAPOL 1/4`` 里带 PMKID，单帧即可离线验证，无需抓到完整握手，也不需要客户端在场。
+
+四类攻击
+----------------------------------------
+- 暴力破解：Wi-Fi 密码基于预置的密钥，可以通过抓取报文的方式在本地快速批量尝试。判据是密码强度，8 位纯数字在消费级显卡上以小时计。
+- 伪造热点：AP 可以动态广播自己，客户端也可以主动发送探针请求。可以伪造 AP 发送对探针请求的响应包，让客户端错误识别，形成"恶魔双子"。
+- 密钥重装攻击（KRACK）：由 Vanhoef 发现，Wi-Fi 在握手时双方会更新密钥，该攻击通过重放握手信息，令客户端重新安装相同的密钥，从而复位 nonce 与重传计数器，导致可解密、可重放、可注入。
+- Dragonblood：最新版 WPA3 标准在实现上存在一些问题，同样由 Vanhoef 发现，包含拒绝服务攻击、降级攻击、侧信道泄露等，针对的是 SAE（Dragonfly）握手。
+
+前置知识速查
+----------------------------------------
+动手前必须会的五件事：
+
+- 接口状态：``iw dev`` 看接口名，``iw list`` 看是否支持监听；网卡必须在监听模式才能抓管理帧。
+- 三种帧：管理帧（信标、探针、认证、关联）、控制帧（ACK、RTS）、数据帧（加密载荷）。
+- 握手识别：Wireshark 过滤器 ``eapol``，四次握手是 ``EAPOL 1/4`` 到 ``4/4``。
+- 转换格式：``.cap`` 转 ``.hc22000``／``.hccapx`` 后交给 hashcat，aircrack 可直接吃 ``.cap``。
+- 授权边界：只在授权目标（TARGET）与隔离环境里做；自己搭一个测试 AP 最省事。
+
+观察与实验
+----------------------------------------
+第一步：把网卡切到监听模式
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-最新版的WPA3标准在实现上存在一些问题，同样由Vanhoef发现。包含拒绝服务攻击、降级攻击、侧信道泄露等。
+做什么：先确认硬件与驱动支持，再动手。
+
+::
+
+    sudo airmon-ng check kill
+    sudo airmon-ng start INTERFACE
+    iw dev
+
+应看到：多出一个 ``INTERFACE`` 的 monitor 变体（常见命名 ``wlan0mon``），``iw dev`` 里 ``type monitor``。判读要点：``airmon-ng check kill`` 会停掉网络管理服务，做完要还原，否则 WiFi 连不上；不支持监听的网卡（多数手机与部分 USB 网卡）到这一步就失败。
+
+第二步：扫出目标与客户端
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：记录 BSSID、信道、加密类型与已连接的客户端 MAC。
+
+::
+
+    sudo airodump-ng INTERFACE
+
+应看到：``BSSID``、``PWR``、``CH``、``ENC``\ （（（WPA2／WPA3）、``ESSID`` 与下半屏的 ``STATION`` 列表。判读要点：``ENC`` 是 ``WPA3`` 时四次握手不存在，改成 SAE 流程；``STATION`` 为空说明没有客户端在线，只能等或主动触发。
+
+第三步：抓一次四次握手
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：锁定信道与目标，等客户端重连，或发一个解除认证帧让它重连。
+
+::
+
+    sudo airodump-ng -c CHANNEL --bssid BSSID -w CAP_FILE INTERFACE
+    sudo aireplay-ng -0 1 -a BSSID -c CLIENT_MAC INTERFACE
+
+应看到：``airodump-ng`` 右上角出现 ``WPA handshake: BSSID``；抓到的文件里 ``eapol`` 过滤器能看到 4 帧。判读要点：只有 2 帧（1/4 与 2/4）也够爆破；解除认证帧只在授权环境使用，WPA3 与开启 PMF 的网络会直接忽略它。
+
+第四步：离线验证口令
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：用字典验证，观察速度与命中。
+
+::
+
+    sudo aircrack-ng -w WORDLIST -b BSSID CAP_FILE*.cap
+    hcxpcapngtool -o CAP_FILE.hc22000 CAP_FILE*.cap
+    hashcat -m 22000 CAP_FILE.hc22000 WORDLIST
+
+应看到：``aircrack-ng`` 打印 ``KEY FOUND! [ ... ]``；hashcat 打印 ``Status: Cracked`` 与恢复出的口令。判读要点：速度取决于哈希模式与显卡，WPA2-PSK 是 PBKDF2-HMAC-SHA1 迭代 4096 次，纯 CPU 很慢；跑不出结果时先确认握手帧里 MIC 完整，再怀疑字典。
+
+第五步：观察 WPA3 的差别
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：对同一个 AP 换 WPA3 模式再抓，看握手形状变了。
+
+::
+
+    sudo airodump-ng -c CHANNEL --bssid BSSID -w CAP_FILE INTERFACE
+    tshark -r CAP_FILE -Y 'wlan.fc.type_subtype == 0x000b' | head
+
+应看到：认证帧是 SAE 的 ``Authentication``\ （（算法号 3）多轮交换，而不是 EAPOL 四帧；离线爆破不再适用，只能在线猜（且受 SAE 抗离线特性限制）。判读要点：WPA3 把"可离线验证"这条路堵掉了，剩下的攻击面是降级（需同时存在 WPA2 的过渡模式）与实现缺陷（Dragonblood 类）。
+
+验证与判读
+----------------------------------------
+成功判据：你能给出 BSSID、加密类型、是否抓到完整握手、口令是否验证通过四项结论。失败时先查三件事：
+
+1. 信道是否锁对（``-c`` 错就抓不到该 AP 的帧）。
+2. 是否真的有客户端在线（没有客户端就没有握手）。
+3. 抓到的帧是否被截断（``.cap`` 里 ``eapol`` 少于 2 帧就换一次重连）。
+
+常见坑
+----------------------------------------
+- 忘记还原监听模式：实验后 ``airmon-ng stop`` 并重启网络管理服务。
+- 把 PMKID 抓取当万能：部分 AP 不下发 PMKID，仍要靠四次握手。
+- 字典里没有目标口令就断定"破不了"：先确认握手有效再换字典。
+- 在 WPA3 网络套用四次握手流程：SAE 没有 EAPOL 1/4 到 4/4。
+- 忽略 PMF：开启管理帧保护后，解除认证与伪造热点都难以生效。
+
+练习
+----------------------------------------
+1. 在自建 AP 上抓一次四次握手，标出每帧的方向与关键字段。
+2. 把 ``.cap`` 转成 ``.hc22000``，比较 aircrack-ng 与 hashcat 的耗时。
+3. 用一个正确口令与一个错误口令各跑一次，说明验证发生在哪一帧的哪个字段。
+4. 解释 KRACK 为什么能重装密钥，以及 nonce 复用在流密码下意味着什么。
+5. 组合题：某企业同时开启 WPA2/WPA3 过渡模式，说明降级攻击的成立条件、需要什么位置，以及启用 PMF 后哪些步骤会失败。
+
+小结
+----------------------------------------
+无线安全建立在"口令派生加每次协商"上，而协商过程可被录下，于是离线验证成为可能。判据是加密类型、握手帧数与 MIC 是否完整，动作是先监听再锁定信道抓握手。
 
 参考链接
 ----------------------------------------
 - `Wi-Fi Alliance <https://www.wi-fi.org/>`_
-- `Dragonblood <https://papers.mathyvanhoef.com/dragonblood.pdf>`_ : Analyzing the Dragonfly Handshake of WPA3 and EAP-pwd
-- `Improving Privacy through Fast Passive Wi-Fi Scanning <https://papers.mathyvanhoef.com/nordsec2019.pdf>`_
-- `Practical Side-Channel Attacks against WPA-TKIP <https://papers.mathyvanhoef.com/asiaccs2019.pdf>`_
 - `Key Reinstallation Attacks: Breaking the WPA2 Protocol <https://papers.mathyvanhoef.com/blackhat-eu2017.pdf>`_
-- `RFC 7664 Dragonfly Key Exchange <https://tools.ietf.org/html/rfc7664>`_
+- `Dragonblood: Analyzing the Dragonfly Handshake of WPA3 and EAP-pwd <https://papers.mathyvanhoef.com/dragonblood.pdf>`_
+- `RFC 7664 Dragonfly Key Exchange <https://www.rfc-editor.org/rfc/rfc7664>`_

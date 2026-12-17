@@ -1,298 +1,200 @@
 OAuth
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-OAuth是一个关于授权（authorization）的开放网络标准，在全世界得到广泛应用，目前的版本是2.0版。
+学完这一节，你能说清四种授权模式各自的适用场景，能完整跑通一次授权码加 PKCE 的流程，能对 ``redirect_uri`` 与 ``state`` 做篡改实验并判读结果，还能列出令牌的常见泄露路径与对应修复。
+前置知识：HTTP 重定向与 URL 参数（见 ``network/http``）、JWT 的三段结构（见本页之后直接读 ``jwt``）。
+工作中它出现在：第三方登录与企业 SSO 的接入评审、回调白名单的错误配置、以及"登录 CSRF"这一类常被漏掉的问题。
 
-OAuth在客户端与服务端之间，设置了一个授权层（authorization layer）。客户端不能直接登录服务端，只能登录授权层，以此将用户与客户端区分开来。客户端登录授权层所用的令牌（token），与用户的密码不同。用户可以在登录的时候，指定授权层令牌的权限范围和有效期。
-
-客户端登录授权层以后，服务端根据令牌的权限范围和有效期，向客户端开放用户储存的资料。
-
-OAuth 2.0定义了四种授权方式：授权码模式（authorization code）、简化模式（implicit）、密码模式（resource owner password credentials）和客户端模式（client credentials）。
-
-流程
+原理
 ----------------------------------------
-- 用户打开客户端以后，客户端要求用户给予授权
-- 用户同意给予客户端授权
-- 客户端使用上一步获得的授权，向认证服务器申请令牌
-- 认证服务器对客户端进行认证以后，确认无误，同意发放令牌
-- 客户端使用令牌，向资源服务器申请获取资源
-- 资源服务器确认令牌无误，同意向客户端开放资源
+OAuth 2.0 在客户端与资源之间加了一层授权：客户端不接触用户密码，只拿一个带范围与期限的令牌。
+类比：住酒店时你不把身份证交给保洁，而是拿一张只开你房间、只在入住期间有效的房卡。授权服务器是前台，房卡是 access_token，退房时间就是 expires_in。
+四个角色：资源所有者、客户端、授权服务器、资源服务器。因果链：用户把授权交给客户端 → 客户端用授权换令牌 → 令牌决定能访问什么 → 令牌被第三方拿到，等于那张房卡被复制。
 
-授权码模式
+四种授权模式与适用场景
 ----------------------------------------
-授权码模式（authorization code）是功能最完整、流程最严密的授权模式。它的特点就是通过客户端的后台服务器，与服务端的认证服务器进行互动。
+- 授权码模式：有后端服务的标准做法，code 走浏览器、token 走后端，判据是"客户端能保密"
+- 简化模式：纯前端，令牌直接落在 URL 片段里，判据是"没有后端"，现已被 PKCE 取代
+- 密码模式：用户把口令交给客户端，判据是"客户端是自家第一方应用"，第三方绝不该用
+- 客户端模式：没有用户，取应用自身权限，判据是"机器对机器调用"
 
-其流程为：
-
-- 用户访问客户端，后者将前者导向认证服务器
-- 用户选择是否给予客户端授权
-- 假设用户给予授权，认证服务器将用户导向客户端事先指定的"重定向URI"（redirection URI） ，同时附上一个授权码
-- 客户端收到授权码，附上早先的"重定向URI"，向认证服务器申请令牌
-- 认证服务器核对了授权码和重定向URI，确认无误后，向客户端发送访问令牌（access token）和更新令牌（refresh token）
-
-A步骤中，客户端申请认证的URI，包含以下参数：
-
-- response_type：表示授权类型，必选项，此处的值固定为 ``code``
-- client_id：表示客户端的ID，必选项
-- redirect_uri：表示重定向URI，可选项
-- scope：表示申请的权限范围，可选项
-- state：表示客户端的当前状态，需动态指定，防止CSRF
-
-例如：
+授权码模式：五步走完
+----------------------------------------
+1. 客户端把用户导向授权端点，带上 response_type、client_id、redirect_uri、scope、state
+2. 用户在授权服务器上登录并同意授权
+3. 授权服务器把浏览器重定向回 redirect_uri，附上 code 与 state
+4. 客户端后端拿 code 换 token，同时带上 redirect_uri 与客户端凭证
+5. 授权服务器返回 access_token 与 refresh_token
 
 ::
 
-    GET /authorize?response_type=code&client_id=s6BhdRkqt3&state=xyz&redirect_uri=https%3A%2F%2Fclient%2Eexample%2Ecom%2Fcb HTTP/1.1
-    Host: server.example.com
+    # A：授权请求
+    GET /authorize?response_type=code&client_id=CLIENT_ID&state=STATE
+        &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&scope=read HTTP/1.1
 
-C步骤中，服务器回应客户端的URI，包含以下参数：
-
-- code：表示授权码，必选项。该码的有效期应该很短且客户端只能使用该码一次，否则会被授权服务器拒绝。该码与客户端ID和重定向URI，是一一对应关系。
-- state：如果客户端的请求中包含这个参数，认证服务器回应与请求时相同的参数
-
-例如：
-
-::
-
+    # C：重定向回来，code 只能用一次，state 必须与请求时一致
     HTTP/1.1 302 Found
-    Location: https://client.example.com/cb?code=SplxlOBeZQQYbYS6WxSbIA&state=xyz
+    Location: https://app.example.com/cb?code=CODE&state=STATE
 
-D步骤中，客户端向认证服务器申请令牌的HTTP请求，包含以下参数：
-
-- grant_type：表示使用的授权模式，必选项，此处的值固定为 ``authorization_code``
-- code：表示上一步获得的授权码，必选项
-- redirect_uri：表示重定向URI，必选项，且必须与A步骤中的该参数值保持一致
-- client_id：表示客户端ID，必选项
-
-例如：
-
-::
-
+    # D：后端换令牌，redirect_uri 必须与 A 步完全相同
     POST /token HTTP/1.1
-    Host: server.example.com
-    Authorization: Basic czZCaGRSa3F0MzpnWDFmQmF0M2JW
+    Authorization: Basic BASE64_OF_CLIENT_ID_AND_SECRET
     Content-Type: application/x-www-form-urlencoded
 
-    grant_type=authorization_code&code=SplxlOBeZQQYbYS6WxSbIA&redirect_uri=https%3A%2F%2Fclient%2Eexample%2Ecom%2Fcb
+    grant_type=authorization_code&code=CODE&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb
 
+    # E：响应里 access_token 访问资源，refresh_token 用于续期
+    {"access_token":"AT","token_type":"Bearer","expires_in":3600,"refresh_token":"RT"}
 
-E步骤中，认证服务器发送的HTTP回复，包含以下参数：
-
-- access_token：表示访问令牌，必选项
-- token_type：表示令牌类型，该值大小写不敏感，必选项，可以是 ``bearer`` 类型或 ``mac`` 类型
-- expires_in：表示过期时间，单位为秒。如果省略该参数，必须其他方式设置过期时间
-- refresh_token：表示更新令牌，用来获取下一次的访问令牌，可选项
-- scope：表示权限范围，如果与客户端申请的范围一致，此项可省略
-
-例如：
-
-::
-
-     HTTP/1.1 200 OK
-     Content-Type: application/json;charset=UTF-8
-     Cache-Control: no-store
-     Pragma: no-cache
-
-     {
-       "access_token":"2YotnFZFEjr1zCsicMWpAA",
-       "token_type":"example",
-       "expires_in":3600,
-       "refresh_token":"tGzv3JOkF0XG5Qx2TlKWIA",
-       "example_parameter":"example_value"
-     }
-
-简化模式
+其余三种模式的最小请求
 ----------------------------------------
-简化模式（implicit grant type）不通过第三方应用程序的服务器，直接在浏览器中向认证服务器申请令牌，跳过了授权码这个步骤，因此得名。所有步骤在浏览器中完成，令牌对访问者是可见的，且客户端不需要认证。
-
-其步骤为：
-
-- 客户端将用户导向认证服务器
-- 用户决定是否给于客户端授权
-- 假设用户给予授权，认证服务器将用户导向客户端指定的重定向URI，并在URI的Hash部分包含了访问令牌
-- 浏览器向资源服务器发出请求，其中不包括上一步收到的Hash值
-- 资源服务器返回一个网页，其中包含的代码可以获取Hash值中的令牌
-- 浏览器执行上一步获得的脚本，提取出令牌
-- 浏览器将令牌发给客户端
-
-A步骤中，客户端发出的HTTP请求，包含以下参数：
-
-- response_type：表示授权类型，此处的值固定为 ``token`` ，必选项
-- client_id：表示客户端的ID，必选项
-- redirect_uri：表示重定向的URI，可选项
-- scope：表示权限范围，可选项
-- state：表示客户端的当前状态，需动态指定，防止CSRF
-
-例如：
-
 ::
 
-    GET /authorize?response_type=token&client_id=s6BhdRkqt3&state=xyz&redirect_uri=https%3A%2F%2Fclient%2Eexample%2Ecom%2Fcb HTTP/1.1
-    Host: server.example.com
+    # 简化模式：response_type=token，令牌在 URL 片段里，浏览器与历史记录可见
+    GET /authorize?response_type=token&client_id=CLIENT_ID&state=STATE&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb
+    # 密码模式：口令直接交给客户端，仅限第一方应用
+    POST /token
+    grant_type=password&username=USER&password=PASS&scope=read
+    # 客户端模式：没有用户参与，取应用自身权限
+    POST /token
+    grant_type=client_credentials&scope=read
 
-C步骤中，认证服务器回应客户端的URI，包含以下参数：
-
-- access_token：表示访问令牌，必选项
-- token_type：表示令牌类型，该值大小写不敏感，必选项
-- expires_in：表示过期时间，单位为秒。如果省略该参数，必须其他方式设置过期时间
-- scope：表示权限范围，如果与客户端申请的范围一致，此项可省略
-- state：如果客户端的请求中包含这个参数，认证服务器回应与请求时相同的参数
-
-例如：
-
-::
-
-     HTTP/1.1 302 Found
-     Location: http://example.com/cb#access_token=2YotnFZFEjr1zCsicMWpAA&state=xyz&token_type=example&expires_in=3600
-
-在上面的例子中，认证服务器用HTTP头信息的Location栏，指定浏览器重定向的网址。注意，在这个网址的Hash部分包含了令牌。
-
-根据上面的D步骤，下一步浏览器会访问Location指定的网址，但是Hash部分不会发送。接下来的E步骤，服务提供商的资源服务器发送过来的代码，会提取出Hash中的令牌。
-
-密码模式
-----------------------------------------
-密码模式（Resource Owner Password Credentials Grant）中，用户向客户端提供自己的用户名和密码。客户端使用这些信息，向"服务商提供商"索要授权。
-
-在这种模式中，用户必须把自己的密码给客户端，但是客户端不得储存密码。
-
-其步骤如下：
-
-- 用户向客户端提供用户名和密码
-- 客户端将用户名和密码发给认证服务器，向后者请求令牌
-- 认证服务器确认无误后，向客户端提供访问令牌
-
-B步骤中，客户端发出的HTTP请求，包含以下参数：
-
-- grant_type：表示授权类型，此处的值固定为 ``password`` ，必选项
-- username：表示用户名，必选项
-- password：表示用户的密码，必选项
-- scope：表示权限范围，可选项
-
-例如：
-
-::
-
-    POST /token HTTP/1.1
-    Host: server.example.com
-    Authorization: Basic czZCaGRSa3F0MzpnWDFmQmF0M2JW
-    Content-Type: application/x-www-form-urlencoded
-
-    grant_type=password&username=johndoe&password=A3ddj3w
-
-C步骤中，认证服务器向客户端发送访问令牌，例如：
-
-::
-
-    HTTP/1.1 200 OK
-    Content-Type: application/json;charset=UTF-8
-    Cache-Control: no-store
-    Pragma: no-cache
-
-    {
-        "access_token": "2YotnFZFEjr1zCsicMWpAA",
-        "token_type": "example",
-        "expires_in": 3600,
-        "refresh_token": "tGzv3JOkF0XG5Qx2TlKWIA",
-        "example_parameter": "example_value"
-    }
-
-
-客户端模式
-----------------------------------------
-客户端模式（Client Credentials Grant）指客户端以自己的名义，而不是以用户的名义，向服务端进行认证。
-
-其步骤如下：
-
-- 客户端向认证服务器进行身份认证，并要求一个访问令牌
-- 认证服务器确认无误后，向客户端提供访问令牌
-
-A步骤中，客户端发出的HTTP请求，包含以下参数：
-
-- granttype：表示授权类型，此处的值固定为 ``clientcredentials`` ，必选项
-- scope：表示权限范围，可选项
-
-例如：
-
-::
-
-    POST /token HTTP/1.1
-    Host: server.example.com
-    Authorization: Basic czZCaGRSa3F0MzpnWDFmQmF0M2JW
-    Content-Type: application/x-www-form-urlencoded
-
-    grant_type=client_credentials
-
-B步骤中，认证服务器向客户端发送访问令牌，例如：
-
-::
-
-    HTTP/1.1 200 OK
-    Content-Type: application/json;charset=UTF-8
-    Cache-Control: no-store
-    Pragma: no-cache
-
-    {
-        "access_token": "2YotnFZFEjr1zCsicMWpAA",
-        "token_type": "example",
-        "expires_in": 3600,
-        "example_parameter": "example_value"
-    }
+判读要点：模式本身没有对错，错在"用错场景"——把密码模式给第三方应用、把简化模式用在有后端的系统上，都是把攻击面主动放大。
 
 OIDC 与 PKCE
 ----------------------------------------
-OIDC（OpenID Connect）在 OAuth 2.0 之上增加了一层身份认证，核心是 ``id_token``（JWT）与 ``userinfo`` 端点。
+- OIDC 在 OAuth 之上加一层身份：``id_token`` 证明"这是谁"，``access_token`` 用于访问资源，两者职责不能混
+- ``nonce`` 防重放，``state`` 防 CSRF，二者不能互相替代；校验时还要核对签名与算法、``iss``、``aud``、``exp``、``azp``
+- ``/.well-known/openid-configuration`` 暴露端点与支持的算法，是测试的起点
+- PKCE 用 ``code_verifier`` 与 ``code_challenge`` 给公共客户端的授权码加锁；服务端不校验 verifier 等同于没启用
 
-- ``id_token`` 证明“这是谁”，``access_token`` 用于访问资源，两者职责不能混用
-- ``nonce`` 用于防重放，``state`` 用于防 CSRF，二者不能互相替代
-- 校验要点：签名与算法、``iss``、``aud``、``exp``、``nonce``、``azp``
-- ``/.well-known/openid-configuration`` 暴露端点、支持的签名算法与 scope，是测试的起点
+前置知识速查
+----------------------------------------
+- 302 与 Location：整套流程靠重定向推进，只看 302 的 Location 就能还原全部参数；同一 code 第二次换令牌必须失败，这是判断实现是否规范最快的办法
+- 回调比对：缺陷多出在"前缀匹配"与"子域通配"，而不是完全放行
+- state 的作用：把这次授权与这个浏览器会话绑定，缺失就等于允许别人塞一个 code 给你
+- Bearer 令牌：任何持有者都能用，泄露即失陷，与是否加密传输无关
 
-PKCE（Proof Key for Code Exchange）为公共客户端（SPA、移动端）增加了授权码保护：客户端先提交 ``code_challenge``，换取令牌时再提交原始 ``code_verifier``。
+环境准备
+----------------------------------------
+- 本地授权服务器：Keycloak 或任意 OIDC demo，容器起在 PORT，建一个 public client
+- 本地客户端：一个能打印回调参数的页面，回调地址写 ``http://127.0.0.1:PORT/cb``
+- 工具与靶场：浏览器开发者工具看 302 链、curl 做换令牌与重放；PortSwigger 的 OAuth 关卡专门练回调与 state
+
+第一步：抓一次完整授权码流程
+----------------------------------------
+打开授权地址，全程只看 302 的 Location。
 
 ::
 
-    # 生成 verifier 与 challenge
+    # 手工发起授权请求，记下返回的 code 与 state
+    curl -i 'http://TARGET:PORT/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=REDIRECT_URI&scope=openid&state=STATE'
+
+应看到：302 指向 ``redirect_uri?code=CODE&state=STATE``。把 code 与 state 抄下来，后面每一步都要用。
+
+第二步：换令牌并验证 code 只能用一次
+----------------------------------------
+::
+
+    # 换令牌
+    curl -s -X POST 'http://TARGET:PORT/token' \
+      -d 'grant_type=authorization_code&code=CODE&redirect_uri=REDIRECT_URI&client_id=CLIENT_ID&client_secret=SECRET'
+    # 再把同一个 code 提交一次
+    curl -s -X POST 'http://TARGET:PORT/token' \
+      -d 'grant_type=authorization_code&code=CODE&redirect_uri=REDIRECT_URI&client_id=CLIENT_ID&client_secret=SECRET'
+
+应看到：第一次返回 access_token；第二次返回 ``invalid_grant``。若第二次仍然成功，说明授权码可重放，这本身就是一条可写进报告的缺陷。
+
+第三步：PKCE 的完整实验
+----------------------------------------
+::
+
+    # 1) 生成 verifier 与 challenge
     code_verifier=$(openssl rand -base64 32 | tr -d '=+/' | cut -c1-43)
     code_challenge=$(printf '%s' "$code_verifier" | openssl dgst -sha256 -binary \
         | openssl base64 | tr '+/' '-_' | tr -d '=')
+    # 2) 授权请求带上 challenge，方法固定 S256
+    curl -i "http://TARGET:PORT/authorize?response_type=code&client_id=CLIENT_ID\
+    &redirect_uri=REDIRECT_URI&code_challenge=$code_challenge&code_challenge_method=S256&state=STATE"
+    # 3) 换令牌时必须带回原始 verifier
+    curl -s -X POST 'http://TARGET:PORT/token' -d "grant_type=authorization_code&code=CODE\
+    &redirect_uri=REDIRECT_URI&client_id=CLIENT_ID&code_verifier=$code_verifier"
 
-    GET /authorize?response_type=code&client_id=CLIENT&redirect_uri=REDIRECT\
-        &code_challenge=CHALLENGE&code_challenge_method=S256&state=STATE
+应看到：带正确 verifier 时换到令牌；把 verifier 改一个字符，服务端应拒绝。若服务端不校验 verifier，则 PKCE 形同虚设——此时截获 code 就能换令牌。
 
-    POST /token
-    grant_type=authorization_code&code=CODE&code_verifier=VERIFIER&client_id=CLIENT
-
-未启用 PKCE 的公共客户端容易受到授权码拦截；启用了但服务端不校验 ``code_verifier``，等同于未启用。
-
-常见安全问题
+第四步：篡改 redirect_uri
 ----------------------------------------
-- ``redirect_uri`` 校验不严：前缀匹配、子域通配、路径穿越（``/cb/../../evil``）、附加参数、开放重定向跳板
-- 缺少或未校验 ``state``：登录 CSRF
-- 授权码可重复使用、有效期过长、未与 ``client_id`` 绑定
-- 隐式模式把令牌放在 URL 片段中，容易经 Referer、日志、浏览器历史泄露
-- 令牌泄露：LocalStorage、URL 参数、第三方脚本、错误页
-- ``scope`` 提升：客户端申请超出注册范围的能力，或资源服务器不校验 scope
-- 客户端认证薄弱：``client_secret`` 硬编码在 SPA 与移动端
-- 混淆代理：资源服务器只校验令牌有效，不校验 ``aud`` 与租户，导致跨环境令牌复用
-- 多 IdP 场景下的 mix-up attack：把 A 的授权码提交给 B 换取令牌
-- JWT 形态的 ``id_token``：算法混淆、``kid`` 注入、签名未校验，详见 JWT 章节
+只改一个字符，观察是否被接受。四种写法按成功率排序。
+1. 追加路径穿越：``REDIRECT_URI/../../evil``，看服务端是否只做前缀比对
+2. 换子域：``https://evil.example.com/cb``，看是否用通配
+3. 附加参数：``REDIRECT_URI?next=https://evil.example.com``，看后面是否还有开放重定向
+4. 换端口与协议：``http`` 与 ``https`` 互换、加 ``:8080``
 
-测试流程
+::
+
+    # 一次性把四种写法都发一遍，只看是否 302 到你的地址
+    for u in "$R/../../evil" "https://evil.example.com/cb" "$R?next=https://evil.example.com" "${R/http:/https:}"; do
+      curl -si "http://TARGET:PORT/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=$u&state=STATE" | grep -i '^location'
+    done
+
+应看到：只要有一行 Location 指向你的地址，code 就会送到你手里。此时即使拿不到 client_secret，配合 PKCE 未启用也能直接换令牌。
+
+第五步：state 缺失与固定值
 ----------------------------------------
-- 从 ``.well-known`` 与登录跳转还原完整流程，记录每个参数与每一步的响应
-- 逐一篡改 ``redirect_uri``、``state``、``scope``、``response_type``、``prompt``
-- 用两个账号交叉尝试：用 A 的授权码换 B 的令牌，或用 A 的令牌访问 B 的资源
-- 检查令牌落盘位置与可读性（XSS 能否读取）
-- 检查登出后令牌是否失效、刷新令牌能否被重放、换绑手机号后旧令牌是否仍有效
+- 把请求里的 ``state`` 删掉再走一遍，看授权服务器是否仍然继续
+- 用固定值 ``state=1`` 反复发起，看是否被接受
+- 把别人流程里的 code 拼到自己的回调上，看客户端是否校验 state 与本地会话的绑定
+
+应看到：state 缺失仍能完成流程，说明登录 CSRF 成立——攻击者可以把自己的授权结果塞进受害者的会话，让受害者的账号绑上攻击者的第三方身份。
+
+第六步：令牌泄露路径检查
+----------------------------------------
+- 前端存储：``localStorage`` 与 ``sessionStorage`` 里的令牌可被任意 XSS 读取
+- URL 泄露：简化模式的片段会进浏览器历史；带令牌的 URL 会经 Referer 传给第三方资源
+- 日志与监控：网关访问日志、APM 采样里常出现完整 Authorization 头
+- 第三方脚本：页面引入的分析、客服、广告脚本同源执行，可读同源存储；移动端则要关注 WebView 与剪贴板
+
+第七步：修复要点
+----------------------------------------
+- 回调地址做全等比对，不接受前缀、通配与路径穿越；确需多地址时建白名单表
+- 强制 ``state`` 并绑定会话，缺失即拒绝；公共客户端强制 PKCE 且真正校验 verifier
+- 授权码一次有效、有效期控制在分钟级、与 client_id 绑定
+- 令牌短有效期加刷新轮换，登出时同时失效刷新令牌；令牌不放 URL，前端尽量走 BFF 模式并用 HttpOnly Cookie 承载会话
+
+验证与判读
+----------------------------------------
+- 成功的证据是"你拿到了别人的 code 或令牌"，或"用别人的 code 换到了令牌"，不是页面上出现了报错
+- 302 跳到你的地址但 code 换不了令牌：说明有 PKCE 或 client 绑定，继续测绑定是否可绕
+- state 被接受但不影响登录：可能只做了日志记录，未做会话绑定，需要构造跨账号场景验证
+- 失败时先查三件事：code 是否已过期、回调是否被全等比对、客户端类型是否真的按 public 处理
+
+常见坑
+----------------------------------------
+- 现象：code 换令牌报 ``invalid_grant``。原因：code 已用过或超时，重新走一遍授权。
+- 现象：回调篡改无效。原因：服务端做了全等比对，转去测参数污染与开放重定向。
+- 现象：PKCE 加了却没用。原因：服务端只记录 challenge 不校验 verifier。
+- 现象：拿到 code 也换不到令牌。原因：客户端是机密类型，需要 client_secret。
+- 现象：测试环境正常、生产异常。原因：生产回调白名单更严，或前置代理改写了 Host。
+
+练习
+----------------------------------------
+1. 完整走一遍授权码流程，画出五步时序并标注每步的参数来源
+2. 验证 code 只能使用一次，并说明重放成功意味着什么
+3. 实现一次 PKCE 流程，再故意改错 verifier，记录服务端的错误码
+4. 用四种写法篡改回调地址，记录哪一种被接受并解释原因
+5. 组合题：目标启用 PKCE 但 state 固定，设计一条仍能完成登录 CSRF 的路径并给出修复方案
+
+小结
+----------------------------------------
+原理：OAuth 用授权码与令牌把"用户授权"和"客户端访问"解耦，每一跳都靠参数传递信任。
+判据：回调是否全等比对、state 是否绑定会话、PKCE 是否真的校验。
+动作：先抓流程，再逐参数篡改，最后按修复清单复验。
 
 参考链接
 ----------------------------------------
-- `rfc6749 <http://www.rfcreader.com/#rfc6749>`_
-- `rfc7636 (PKCE) <https://www.rfc-editor.org/rfc/rfc7636>`_
+- `RFC 6749: OAuth 2.0 <https://www.rfc-editor.org/rfc/rfc6749>`_
+- `RFC 7636: PKCE <https://www.rfc-editor.org/rfc/rfc7636>`_
 - `OpenID Connect Core <https://openid.net/specs/openid-connect-core-1_0.html>`_
-- `理解OAuth <http://www.ruanyifeng.com/blog/2014/05/oauth_2_0.html>`_
-- `OAuth 2.0 Vulnerabilities <https://ldapwiki.com/wiki/OAuth%202.0%20Vulnerabilities>`_
-- `OAuth Community Site <https://oauth.net/>`_
-- `Hidden OAuth attack vectors <https://portswigger.net/research/hidden-oauth-attack-vectors>`_
+- `PortSwigger: OAuth 2.0 攻击面 <https://portswigger.net/web-security/oauth>`_

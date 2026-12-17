@@ -1,7 +1,68 @@
-参考链接
+信息收集参考资源速查
 ========================================
 
-- `端口渗透总结 <http://www.91ri.org/15441.html>`_
-- `未授权访问总结 <https://paper.seebug.org/409>`_
-- `红队测试之邮箱打点 <https://mp.weixin.qq.com/s/aatNjey3swZz7T4Yw_LqsQ>`_
-- `邮件伪造之SPF绕过的5种思路  <https://mp.weixin.qq.com/s/dqntjRLgcOD3D2bi1oDFAw>`_
+本节导学
+----------------------------------------
+这一页不是教程，而是一张随时可查的索引：做信息收集时该去哪个一手来源核对标准、去哪套靶场练手、用哪个速查表确认命令写法。按"标准—方法论—工具—数据源"四层组织，每层给出用途与判据。
+
+怎么用这一页
+----------------------------------------
+- 先看一手标准：协议行为有疑问时以 RFC 与厂商规范为准，博客与文章只作线索。
+- 再找方法论：不知道下一步做什么时，按测试指南的目录逐项过一遍，比凭记忆列清单可靠。
+- 工具与命令写法查速查表：同一目标在 Linux 与 Windows 上写法不同，别凭印象敲。
+- 数据源用于交叉验证：一条资产结论至少来自两个独立来源，单一来源只标"待确认"；本文示例域名统一用 ``example.com``。
+
+标准与规范
+----------------------------------------
+- `RFC Editor 全文检索 <https://www.rfc-editor.org/>`_：协议行为的最终依据，查 DNS、SMTP、HTTP、认证相关条目。
+- `NIST CSRC 出版物 <https://csrc.nist.gov/pubs>`_：SP 800 系列，测试方法（800-115）、身份指南（800-63）、零信任（800-207）。
+- `OWASP WSTG 测试指南 <https://owasp.org/www-project-web-security-testing-guide/>`_：信息收集、配置、认证、授权各章的检查项清单。
+- `W3C 与 OASIS 规范 <https://www.oasis-open.org/standards/>`_：SAML、OAuth 扩展、WebAuthn 等身份相关规范原文。
+
+方法论与靶场
+----------------------------------------
+- `MITRE ATT&CK <https://attack.mitre.org/>`_：把一次入侵拆成战术与技术，用于对齐"这一步属于哪类行为"。
+- `PortSwigger Web Security Academy <https://portswigger.net/web-security>`_：在线靶场，信息泄露、访问控制、认证缺陷都可直接练。
+- `vulhub <https://github.com/vulhub/vulhub>`_：容器化漏洞环境，练端口识别、版本判断与组件验证。
+- `OWASP Juice Shop <https://owasp.org/www-project-juice-shop/>`_：本地 Web 靶场，适合练目录与接口发现。
+
+工具与速查
+----------------------------------------
+- `GTFOBins <https://gtfobins.github.io/>`_：Linux 上可被滥用的原生二进制，查"这个程序能不能提权"。
+- `LOLBAS <https://lolbas-project.github.io/>`_：Windows 侧的等价清单。
+- `PayloadsAllTheThings <https://github.com/swisskyrepo/PayloadsAllTheThings>`_：按场景整理的 payload 与命令片段，用于快速回忆写法。
+- `SecLists <https://github.com/danielmiessler/SecLists>`_：字典与用户名表，目录爆破与口令测试的基础素材。
+
+数据源与平台
+----------------------------------------
+- `crt.sh 证书透明查询 <https://crt.sh/>`_：按域名查全部签发记录，子域全集的高质量来源。
+- `VirusTotal <https://www.virustotal.com/>`_：域名与 IP 的被动解析、关联样本与历史记录。
+- `Shodan <https://www.shodan.io/>`_ 与 `Censys <https://search.censys.io/>`_：按指纹、证书、banner 反查同类资产。
+- `Internet Archive <https://archive.org/web/>`_：历史页面归档，用于找回已下线但仍在运行的系统。
+
+中文资料
+----------------------------------------
+- `端口渗透总结 <http://www.91ri.org/15441.html>`_：按端口整理常见服务与利用思路。
+- `未授权访问总结 <https://paper.seebug.org/409>`_：常见中间件与服务的未授权访问面。
+- `红队测试之邮箱打点 <https://mp.weixin.qq.com/s/aatNjey3swZz7T4Yw_LqsQ>`_：从邮件体系切入的初始访问思路。
+- `邮件伪造之 SPF 绕过的 5 种思路 <https://mp.weixin.qq.com/s/dqntjRLgcOD3D2bi1oDFAw>`_：SPF 配置缺陷与绕过的分类。
+
+使用判据
+----------------------------------------
+- 标准类资料只回答"协议应该怎样"，实测结果与标准冲突时以实测为准，并记录差异。
+- 方法论类资料用于补齐遗漏，不要照抄顺序：先做能确认归属的那几项，再往下走。
+- 靶场与字典只用于本地环境；对真实目标使用前先确认授权范围与速率上限。
+- 数据源给出的时间戳比结论更重要：没有时间的资产记录无法判断是否仍然有效。
+
+常见坑
+----------------------------------------
+- 现象：照博客里的命令敲，参数已失效。原因：工具版本更新，回到官方文档核对参数。
+- 现象：速查表里写的利用方式在目标上不成立。原因：速查表给的是"可能"，成立与否取决于版本与配置，必须实测。
+- 现象：多个数据源结论冲突。原因：缓存与更新时间不同，优先采信带时间戳且最新的一条。
+- 现象：字典跑完没有结果就下"不存在"的结论。原因：字典只是采样，结论应写成"该字典未命中"。
+
+小结
+----------------------------------------
+原理：资料分四层，标准定行为、方法定顺序、速查定写法、数据源定事实。
+判据：一手优先、带时间戳、两源交叉。
+动作：卡住时先查标准，再查方法论，最后用数据源验证。

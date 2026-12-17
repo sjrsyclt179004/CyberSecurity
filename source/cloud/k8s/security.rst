@@ -1,102 +1,200 @@
 安全
 ========================================
-集群安全性考虑几个目标：
 
-- 保证容器与宿主机隔离
-- 限制容器给基础设施/其他容器带来的干扰
-- 最小权限原则
-- 明确组件边界划分
-- 划分普通用户和管理员的角色
-- 必要时将管理员权限赋予用户
-- 允许拥有Secret数据的应用在集群中运行
-
-常见安全问题
+本节导学
 ----------------------------------------
-- K8s API Server未授权访问
-- k8s 配置文件泄露 ``$HOME/.kube/config``
-- 权限提升
-    - Pod 内权限提升
-    - K8s 权限提升
-- 容器逃逸
-- 拒绝服务
+这一节讲防守侧：同一个集群，怎样把"能做什么"收敛到业务真正需要的范围。学完你能按管理面、节点、工作负载、网络、数据、供应链六层各写出一条可落地的配置，并用 kube-bench 与 kubescape 跑出一份可以交给运维的基线报告。
 
-具体的攻击路径与逃逸手法见 :doc:`attack` 一章，这里重点说明防守侧的分层模型与控制项。
+前置知识是 ``attack`` 一篇里的提权路径与逃逸条件——不知道攻击从哪进来，就判断不出该在哪一层拦。本节在真实工作中对应集群上线前的安全评审与季度基线复核。
 
-分层安全模型
+原理
 ----------------------------------------
-集群安全可以按“从外到内”的层次拆解，每一层都要有独立的控制手段，避免单点失效：
+集群的安全目标可以一句话概括：让每个组件只能做它该做的事，并让越界行为留下记录。之所以必须分层，是因为这六层的失效方式互不重叠——管理面被绕过时准入策略完全不起作用，网络被放开时工作负载加固也挡不住横向，数据没加密时读到一个 Secret 就等于读到明文。
 
-- 集群管理面：API Server 的认证与授权、etcd 的访问控制、控制面组件的凭据
-- 节点：操作系统补丁、kubelet 认证、容器运行时配置、主机防火墙
-- 工作负载：ServiceAccount 权限、安全上下文、镜像来源
-- 网络：命名空间隔离、NetworkPolicy、入口与出口流量
-- 数据：Secret 与 ConfigMap 的管理、加密存储、访问审计
-- 供应链：镜像签名、准入校验、依赖与制品完整性
+类比是写字楼：管理面是大门的门禁系统，节点是每层的配电间，工作负载是每间办公室的门锁，网络是走廊的分区门，数据是保险柜，供应链是进货渠道。只换办公桌的锁（工作负载加固）而配电间不锁（节点不加固），一次进入就能绕过全部。
 
-认证与授权
+安全目标与常见问题
 ----------------------------------------
-- 关闭匿名认证（``--anonymous-auth=false``）
-- 启用 Node 授权模式，避免 kubelet 以过高权限访问 API
-- 用 RBAC 精确授权：按命名空间、按资源、按动词最小化，避免 ``cluster-admin`` 泛滥
-- 定期用 ``kubectl auth can-i --list``、``rakkess``、``kubectl-who-can`` 复核权限
-- 限制 ``impersonate``、``bind``、``escalate``、``secrets get``、``pods/exec`` 这类高危动词
-- 服务账号令牌按需挂载（``automountServiceAccountToken: false``），优先使用带 audience 与过期时间的投影令牌
+原始安全目标保留如下，括号里标出它落在哪一层：
 
-准入控制
-----------------------------------------
-- 启用 Pod Security Admission，生产命名空间使用 ``restricted`` 级别
-- 或用 OPA Gatekeeper / Kyverno 实现策略：禁止 ``privileged``、禁止 ``hostPath``、限制 capability、要求资源限制、要求镜像来自可信仓库
-- 拒绝 ``latest`` 标签，要求镜像 digest
-- 对特权命名空间、特权工作负载单独审批
+- 保证容器与宿主机隔离（工作负载层与节点层）
+- 限制容器给基础设施与其他容器带来的干扰（网络层与工作负载层）
+- 最小权限原则（管理面的 RBAC 与工作负载的 ServiceAccount）
+- 明确组件边界划分（管理面与节点层）
+- 划分普通用户和管理员的角色，必要时才授予管理员权限（管理面）
+- 允许持有 Secret 数据的应用在集群中运行（数据层）
 
-运行时加固
-----------------------------------------
-- 只读根文件系统（``readOnlyRootFilesystem: true``）
-- 丢弃全部 capability（``drop: ["ALL"]``）后按需添加
-- 禁止提权（``allowPrivilegeEscalation: false``）
-- 使用 seccomp 与 AppArmor / SELinux 配置
-- 不以 root 运行（``runAsNonRoot: true``）
-- 业务 Pod 不挂载 ``/var/run/docker.sock``、``/run/containerd/containerd.sock`` 与宿主机敏感目录
-- 通过 ``hostPID`` / ``hostNetwork`` 的 Pod 需要单独评审
+常见问题按出现频率排序：API Server 未授权访问、``$HOME/.kube/config`` 泄露、Pod 内权限提升、集群级权限提升、容器逃逸、拒绝服务。前两项是"门没关"，中间三项是"门开了能走多远"，最后一项是"把楼挤塌"。
 
-网络
+分类与判断
 ----------------------------------------
-- 默认拒绝的 NetworkPolicy，按业务需要放行
-- 控制平面与节点组件不对业务网段暴露
-- 限制 Pod 出口，阻断对云元数据的直接访问（配合 IMDSv2 与 hop limit）
-- Ingress 统一收口，做 TLS 终结、认证与限流
-- 服务网格可用于 mTLS 与细粒度授权，但会增加运维复杂度
+分层不看组件清单，看"这一层被突破后攻击者立刻得到什么"，据此判断该层是否已经及格：
 
-密钥与配置
-----------------------------------------
-- Secret 默认只是 base64，需要开启 etcd 静态加密（EncryptionConfiguration）并限制读取权限
-- 敏感配置优先使用外部密钥管理（Vault、云 KMS），而不是直接放在 Secret 中
-- 审计谁读取了 Secret：这是提权链上最常见的一步
-- 定期轮换长期凭据，容器内不下发云厂商长期 AccessKey
+- 管理面：拿到一个低权限身份后能否读 Secret 或建 Pod。判据是 ``kubectl auth can-i --list`` 里有没有写动作。
+- 节点：能否在容器内看到宿主进程、设备或 kubelet 接口。判据是 ``ls /var/run/docker.sock`` 与 ``ps aux`` 的输出范围。
+- 工作负载：Pod 是否以 root 运行、是否可提权、根文件系统是否可写。判据是 ``securityContext`` 五个字段。
+- 网络：默认是否拒绝、Pod 能否直连元数据地址。判据是新起一个 Pod 后 ``curl`` 内网与 ``169.254.169.254`` 的结果。
+- 数据：Secret 是否加密存储、令牌是否自动挂载。判据是 etcd 里能否直接读到明文，``automountServiceAccountToken`` 是否为 false。
+- 供应链：镜像是否有签名、是否固定 digest、准入是否验签。判据是推一个未签名镜像能否被调度。
 
-审计与检测
+前置知识速查
 ----------------------------------------
-- 开启审计日志（``--audit-policy-file``），记录 ``exec``、``create pods``、``get secrets``、``impersonate``、``delete`` 等操作
-- 集中收集 kubelet、容器运行时、CNI 与 Ingress 日志
-- 用 Falco / Tetragon 一类基于 eBPF 的运行时检测覆盖：容器内起 shell、写入敏感路径、加载内核模块、异常外联
-- 基线检查：``kube-bench`` 跑 CIS 基线，``kubescape``、``trivy`` 覆盖配置与镜像漏洞
-- 告警关注：特权 Pod 创建、RBAC 变更、Webhook 变更、镜像来自非可信仓库
+- 查 RBAC：``kubectl auth can-i --list --as=system:serviceaccount:NS:SA``，可代任意身份看权限。
+- 查 Pod 安全上下文：``kubectl get pod POD -o jsonpath='{.spec.securityContext}{.spec.containers[*].securityContext}'``。
+- 查安全级别与准入：``kubectl get ns NS -o jsonpath='{.metadata.labels}'`` 看 ``pod-security.kubernetes.io/enforce``；``kubectl get validatingwebhookconfiguration`` 看策略。
 
-加固清单
+环境准备
 ----------------------------------------
-- API Server 关闭匿名访问，强制 TLS，限制来源网段
-- kubelet 开启认证授权，关闭只读端口
-- etcd 启用双向 TLS，网络隔离
-- 所有命名空间应用 Pod Security 标准
-- 默认 ServiceAccount 不自动挂载令牌
-- 关键命名空间启用默认拒绝的网络策略
-- 镜像签名与准入校验落地
-- 审计日志开启并外送
-- 定期做权限复核与配置基线扫描
+基线与配置实验都在本地集群做，kind 起一个单节点就够。
+
+::
+
+    kind create cluster --name sec
+    kubectl apply -f https://raw.githubusercontent.com/aquasecurity/kube-bench/main/job.yaml
+    kubectl logs job/kube-bench | head -40      # CIS 基线，kind 用 job 方式跑在节点上
+    kubescape scan framework nsa --submit=false # 框架化扫描，输出控制项与风险分
+
+应看到：``kube-bench`` 输出 ``[PASS]`` / ``[FAIL]`` 分节，``kubescape`` 输出一张控制项表格与总分。两者都不是"装完就安全"，它们的价值在于把每条 FAIL 对到下面六层里的具体配置。
+
+分步实操：分层控制
+----------------------------------------
+第一步：管理面
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+控制点全在 API Server 的启动参数与 RBAC 上，改完必须重启控制面组件。
+
+::
+
+    # kube-apiserver 关键参数
+    --anonymous-auth=false
+    --authorization-mode=Node,RBAC
+    --audit-policy-file=/etc/kubernetes/audit.yaml
+    --encryption-provider-config=/etc/kubernetes/enc.yaml
+    --tls-cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+
+RBAC 侧只做两件事：按命名空间授权、禁掉高危动词。把 ``secrets get``、``pods create``、``pods/exec``、``impersonate``、``bind``、``escalate``、``nodes/proxy`` 列成白名单审批项，其余一律不给。etcd 启用双向 TLS、只监听内网。
+
+第二步：节点
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+节点层的三件事：kubelet 认证、运行时 socket 权限、宿主补丁。
+
+::
+
+    # /var/lib/kubelet/config.yaml
+    authentication:
+      anonymous: {enabled: false}
+      webhook: {enabled: true}
+      x509: {clientCAFile: /etc/kubernetes/pki/ca.crt}
+    authorization: {mode: Webhook}
+    readOnlyPort: 0
+    protectKernelDefaults: true
+    rotateCertificates: true
+
+运行时 socket 设成 ``660`` 且只给 root 与运行时组，业务 Pod 永不挂载；``readOnlyPort: 0`` 关掉 10255 只读口；内核与运行时按月度补丁。
+
+第三步：工作负载
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+这一层用 Pod 安全上下文表达，是最容易落地也最容易漏的一层。
+
+::
+
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      seccompProfile: {type: RuntimeDefault}
+    containers:
+    - name: app
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: "500m", memory: "512Mi"}
+
+再在命名空间上打标签启用 Pod Security Admission：``pod-security.kubernetes.io/enforce: restricted``。需要特权的工作负载单独放一个命名空间并走审批，不要在主命名空间开例外。
+
+第四步：网络
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+默认拒绝，再按业务放行；出口必须单独控制，因为元数据与外联都走出方向。
+
+::
+
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: default-deny, namespace: app}
+    spec:
+      podSelector: {}
+      policyTypes: ["Ingress", "Egress"]
+
+放行时按"命名空间加标签加端口"三元组收紧；出口额外拒绝 ``169.254.169.254/32`` 与云厂商内网段，阻断从 Pod 直接拿实例凭据。Ingress 统一收口做 TLS 终结、认证与限流。
+
+第五步：数据
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Secret 默认只是 base64，两件事必须做：etcd 静态加密与读取收敛。
+
+::
+
+    apiVersion: apiserver.config.k8s.io/v1     # EncryptionConfiguration
+    kind: EncryptionConfiguration
+    resources:
+    - resources: ["secrets"]
+      providers:
+      - aescbc: {keys: [{name: key1, secret: BASE64_KEY}]}
+      - identity: {}
+
+ServiceAccount 侧设 ``automountServiceAccountToken: false``，按需在单个工作负载上开启；敏感配置优先走外部密钥管理（Vault、云 KMS），容器内不下发长期 AccessKey。读 Secret 的动作必须进审计告警，这是提权链上最常见的一步。
+
+第六步：供应链
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+目标只有一个：调度器只接受"来源可查、内容未被改"的镜像。
+
+::
+
+    cosign sign --key cosign.key REGISTRY/app@sha256:DIGEST      # 签名
+    cosign verify --key cosign.pub REGISTRY/app@sha256:DIGEST    # 验签
+    syft REGISTRY/app@sha256:DIGEST -o spdx-json > sbom.json     # 出 SBOM
+
+准入侧用 Kyverno 或 OPA 要求"镜像必须带 digest、验签通过、禁止 latest"，并把签名公钥固定在策略里。
+
+基线检查
+----------------------------------------
+自动化只做两件事：定期跑、把结果对到人。三条命令覆盖大部分场景：
+
+::
+
+    kube-bench run --targets=master,node            # CIS 基线，按节点跑最准
+    kubescape scan framework nsa --submit=false     # NSA/CISA 框架，看控制项
+    trivy k8s --report summary cluster              # 镜像与配置漏洞汇总
+
+应看到：``kube-bench`` 每条检查给出编号（如 ``1.2.1``）与修复建议；``kubescape`` 输出控制项通过率；``trivy`` 输出集群范围内的高危项清单。判读要点是把编号对到六层——对不上层的 FAIL 往往是被裁掉的检查项，需要人工确认。
+
+验证与判读
+----------------------------------------
+加固是否生效，用四个"应该失败"的动作验证，比读配置可靠：用低权限身份 ``kubectl get secrets`` 应返回 403 而不是空列表；建一个 ``privileged: true`` 的 Pod 应被准入拒绝且报错里能看到策略名；新起一个 Pod 内 ``curl 169.254.169.254`` 应超时；推一个未签名镜像并部署，应卡在准入而不是被调度。任一条仍然成功，先查三件事：策略是否绑定到了这个命名空间（看 ``kubectl get ns -o yaml`` 的标签）；是否有更宽的 ClusterRoleBinding 覆盖了你的收紧；改动是否生效（kubelet 与 API Server 都要重启或重载配置）。
+
+常见坑
+----------------------------------------
+- 只改工作负载不改管理面：Pod 加固了，但一个 ``cluster-admin`` 的 ServiceAccount 还在到处跑。
+- 用 PSA ``baseline`` 就以为安全：``baseline`` 允许很多危险配置，生产要用 ``restricted``。
+- NetworkPolicy 只做入向：出向不控，元数据与反连照样通。
+- 加密配置改了但没重写存量 Secret：旧对象仍是明文，需要 ``kubectl get secrets -A -o json | kubectl replace -f -`` 触发重写。
+- 基线跑一次就归档：集群每周都在变，基线要进流水线定期跑。
+
+练习
+----------------------------------------
+1. 用 ``kubectl auth can-i --list --as=`` 逐个检查三个命名空间的默认 ServiceAccount，列出越权项。
+2. 在 ``restricted`` 命名空间部署一个需要写 ``/tmp`` 的应用，用 ``emptyDir`` 解决并说明为什么不能关 ``readOnlyRootFilesystem``。
+3. 写一条 NetworkPolicy，允许 ``app`` 访问 ``db`` 的 ``5432``，其余全部拒绝，并验证生效。
+4. 组合题：给出"允许特权 Pod 但只在一个隔离命名空间"的完整方案，说明准入策略、网络策略与审计三处如何配合。
+
+小结
+----------------------------------------
+集群加固按六层推进，每层问一句"这层被突破后攻击者立刻得到什么"。判据是可执行的四个"应该失败"。动作是把配置写进代码，用 kube-bench 与 kubescape 定期回归。
+
+具体攻击路径与逃逸手法见 ``attack`` 一篇；检测侧的事件与告警设计见 ``defense/detection``。
 
 参考链接
 ----------------------------------------
 - `Kubernetes Security <https://kubernetes.io/docs/concepts/security/>`_
 - `Pod Security Standards <https://kubernetes.io/docs/concepts/security/pod-security-standards/>`_
 - `CIS Kubernetes Benchmark <https://www.cisecurity.org/benchmark/kubernetes>`_
-- `Falco <https://falco.org/>`_
+- `kubescape <https://github.com/kubescape/kubescape>`_

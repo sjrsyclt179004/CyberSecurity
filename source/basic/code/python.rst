@@ -1,90 +1,120 @@
-Python 脚本与自动化
+读懂 Python 代码
 ========================================
 
-简介
+怎么用这一篇
 ----------------------------------------
+以“看懂”为主：先给最小必要的语法（够你读懂别人的代码），再讲阅读顺序、框架惯用法、危险点与调试方法。不追求语言完整性，写代码时查官方文档更快。
 
-Python 是安全工作中性价比最高的语言：语法短、库全、改起来快。绝大多数一次性任务（批量探测、参数 fuzz、日志清洗、结果聚合）几十行就能写完。本篇只覆盖安全脚本真正会用到的部分，重点在请求、并发、编码与结果落盘，以及必须知道的风险点。
-
-语法要点
+语法速览
 ----------------------------------------
-- 动态类型加缩进语法；``list``、``dict``、``set`` 是主力结构，``set`` 用于去重与差集，``dict`` 用于聚合
-- 推导式与生成器表达式比循环短，生成器适合处理大文件而不是一次性读入
-- 切片与解包：``seq[a:b:c]``、``a, *rest = seq``、``**kwargs`` 合并参数
-- 异常按需捕获，避免裸 ``except``；网络脚本必须区分超时、连接错误与协议错误；类型标注不影响运行但能让长脚本可读
-- 上下文管理器保证资源释放：``with open(...) as f``、``with requests.Session() as s``
-
-环境与依赖
-----------------------------------------
-- 虚拟环境隔离依赖：``python -m venv .venv``，激活后按 ``requirements.txt`` 安装
-- 固定版本避免“昨天能跑今天报错”：用 ``pip freeze`` 导出，用锁文件或哈希校验保证一致性
-- 常用库：``requests`` 做 HTTP、``httpx`` 支持异步与 HTTP/2、``beautifulsoup4`` 与 ``lxml`` 做解析、``pycryptodome`` 做加解密、``scapy`` 构造报文
-- 标准库也能干活：``socket``、``http.client``、``urllib`` 适合环境受限或需要最小依赖的场景
-
-网络请求骨架
-----------------------------------------
-- 请求要素：目标、方法、头、参数、超时、重试与限速；判定不要只看状态码，同时记录响应长度、关键字符串与响应时间
-
 ::
 
-    import requests
+    # 变量与容器
+    name = "alice"                 # str
+    items = [1, 2, 3]              # list，可改
+    point = (1, 2)                 # tuple，不可改
+    role = {"admin": 1}            # dict
+    tags = {"a", "b"}              # set
 
-    s = requests.Session()
-    s.headers.update({"User-Agent": "Mozilla/5.0", "Cookie": "SESSION=TOKEN"})
-    s.proxies = {"http": "http://127.0.0.1:8080", "https": "http://127.0.0.1:8080"}
-    s.verify = False            # 仅授权测试关闭校验，默认必须开启
+    # 函数：默认参数、关键字参数、可变参数
+    def check(uid, role="user", *args, **kwargs):
+        return uid, role
 
-    r = s.get("https://TARGET/ENDPOINT", params={"id": "1"}, timeout=5)
-    print(r.status_code, len(r.text), r.headers.get("Server"))
+    # 类与继承
+    class Base:
+        def run(self):
+            pass
 
-并发骨架
+    class Child(Base):
+        def run(self):
+            return super().run()
+
+    # 异常
+    try:
+        risky()
+    except ValueError as e:
+        print(e)
+    finally:
+        cleanup()
+
+    # 模块
+    import os
+    from pathlib import Path
+
+读代码时先认这几样就够往下走了：缩进决定作用域、``self`` 是实例、``with`` 是上下文管理（常用于文件与锁）、``yield`` 让函数变成生成器、``@decorator`` 是包装调用。
+
+阅读难点在动态性
 ----------------------------------------
-- I/O 密集用线程池或协程，CPU 密集（哈希、解码、爆破）受 GIL 限制应用多进程；线程池的关键是结果收集与异常不吞掉
+- 装饰器：``@app.route``、``@login_required`` 本身就是注册与包装，逻辑藏在装饰器里
+- 动态导入与反射：``importlib.import_module``、``getattr``、``__getattr__``、元类，字符串可以变成调用
+- 猴子补丁：运行时替换模块函数，读到的定义可能不是实际执行的实现
+- 隐式协议：``__eq__``、``__getitem__``、``__iter__`` 被重载后，行为与直觉不同
+- 危险内置：``eval``、``exec``、``compile``、``__import__``，出现即需要确认输入来源
 
+阅读顺序
+----------------------------------------
+1. 看依赖与配置：``requirements.txt`` / ``pyproject.toml``、``settings.py``、``.env``、``DEBUG`` 开关
+2. 找启动点：``if __name__ == "__main__":``、``manage.py``、``uvicorn app:app``、CLI 的 ``argparse`` / ``click``
+3. 找路由与中间件：注册顺序决定鉴权是否生效
+4. 顺着请求参数追到数据层，记录每个校验点
+5. 最后读工具函数：它们通常是被复用的 sink
+
+框架入口的模式识别
+----------------------------------------
 ::
 
-    from concurrent.futures import ThreadPoolExecutor, as_completed
+    # Flask：装饰器即注册
+    @app.route("/user/<uid>")
+    def user(uid): ...
 
-    def probe(target):
-        try:
-            return target, check(target)
-        except Exception as exc:
-            return target, repr(exc)
+    # Django：urls.py 映射到 views，MIDDLEWARE 顺序很关键
+    path("user/<int:uid>/", views.user)
 
-    with ThreadPoolExecutor(max_workers=THREADS) as pool:
-        futures = [pool.submit(probe, t) for t in targets]
-        for fut in as_completed(futures):
-            print(fut.result())
+    # FastAPI：依赖注入式鉴权，漏写 Depends 就等于没有鉴权
+    @app.get("/user/{uid}")
+    def user(uid: int, user=Depends(current_user)): ...
 
-- 协程用 ``asyncio`` 配合异步客户端与信号量限流，适合上万级请求；无论哪种并发都要有速率上限与熔断
+读的时候要问：这个路由有没有经过鉴权中间件？装饰器顺序是先鉴权还是先解析参数？
 
-文件与编码
+重点关注的危险点
 ----------------------------------------
-- 读写显式指定编码：``open(path, "r", encoding="utf-8", errors="replace")``，二进制用 ``"rb"``；逐行迭代是流式的，不要整文件入内存
-- 结果落盘用 JSON Lines，每行一个记录，便于增量追加与后续过滤
-- 编码转换要显式：``s.encode("utf-8")``、``b.decode("gbk", errors="ignore")``，字符串与字节不要隐式互转
+- 命令执行：``os.system``、``os.popen``、``subprocess`` 且 ``shell=True``、``eval`` / ``exec``
+- 反序列化：``pickle.loads``、``marshal``、``yaml.load``（非 ``safe_load``）、``jsonpickle``
+- 模板：``render_template_string``、``Template(user_input)``
+- 文件：路径拼接、``send_file`` / ``open`` 的入参是否可控、压缩包解压（Zip Slip）
+- 网络：``requests.get(user_url)``（SSRF）、``verify=False``、缺少超时
+- SQL：``cursor.execute(f"...{x}")``、``.raw()``、``.extra()``、``filter(**{k: v})``
 
-安全脚本场景
+读第三方库
 ----------------------------------------
-- 目录探测与参数 fuzz：字典替换参数值，按状态码、长度、相似度过滤响应，注意排除软 404 与通配响应
-- 结果聚合：去重、按目标分组、生成可复查报告，原始响应单独存档
-- 不建议手写的部分：TLS 细节、HTTP/2 帧构造、畸形报文，交给成熟库或现成工具
+- 定位源码：``python -c "import pkg; print(pkg.__file__)"``
+- 直接看实现：``inspect.getsource(obj)``
+- 追调用：在可疑函数上下断点，看 ``traceback`` 的实际路径
+- 版本差异：同一库不同大版本的安全默认值可能完全不同，先确认版本
 
+调试与实验
+----------------------------------------
 ::
 
-    # 参数 fuzz 的核心结构
-    for payload in open("WORDLIST", encoding="utf-8"):
-        body = {"q": payload.strip()}
-        r = session.post("https://TARGET/ENDPOINT", data=body, timeout=5)
-        log({"payload": payload.strip(), "code": r.status_code, "len": len(r.text)})
+    python -m pdb script.py          # 断点式调试
+    python -X importtime app.py      # 看导入了什么
+    python -m trace --trace app.py   # 粗粒度调用跟踪
 
-反序列化风险
+- 在可疑分支插 ``breakpoint()``，打印局部变量
+- 用 ``logging`` 替代 ``print``，保留可复现的日志
+- 动态语言以运行结果为准，不要只凭静态阅读下结论
+
+安全视角停下来看的信号
 ----------------------------------------
-- ``pickle``、``marshal``、``shelve`` 反序列化可执行代码，等价于任意代码执行；跨边界一律用 JSON，YAML 用安全加载，``eval`` 与 ``exec`` 不用于解析外部输入
-- 第三方库的“加载模型、配置、缓存”同样可能触发反序列化，审计时按 sink 排查
+- ``eval`` / ``pickle`` / ``shell=True`` 且入参来自请求
+- 鉴权装饰器只加在部分路由上
+- 配置里 ``DEBUG=True``、``SECRET_KEY`` 硬编码
+- 异常处理吞掉错误，导致越权请求“静默成功”
+- 权限判断写在模板或前端，而不是服务端
 
 参考链接
 ----------------------------------------
 - `Python 官方文档 <https://docs.python.org/3/>`_
-- `requests 文档 <https://requests.readthedocs.io/>`_
-- `pickle 模块说明与安全提示 <https://docs.python.org/3/library/pickle.html>`_
+- `Flask 文档 <https://flask.palletsprojects.com/>`_
+- `Django 安全主题 <https://docs.djangoproject.com/en/stable/topics/security/>`_
+- `FastAPI 安全 <https://fastapi.tiangolo.com/tutorial/security/>`_

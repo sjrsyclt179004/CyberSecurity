@@ -1,56 +1,170 @@
 哈希
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-Hash 一般译作散列，又称杂凑，或音译为哈希，是一种把数据映射为特定长度输出值的方法。
+学完这一节，你能说清哈希四个特点各自对应哪种安全用途，能手工验证雪崩效应与长度扩展，能用 hashcat 判断一个口令哈希到底有多弱，能复现哈希洪泛并解释为什么现代语言换掉了默认哈希函数。
+前置知识：十六进制与 base64 编码、字典与哈希表的基本操作（见 ``language/python``）、口令存储的常见做法（见 ``auth/password``）。
+工作中它出现在：取证时固定证据、口令破解、JWT 与签名校验、以及"这个接口为什么在特定参数下变慢"。
 
-常见的哈希函数有：
-
-- CRC32
-- MD4 / MD5
-- SHA0 / SHA1 / SHA256 / SHA512
-- SipHash
-- MurMurHash
-- CityHash
-- xxHash
-
-特点
+原理
 ----------------------------------------
-- 一致性，同一个数据通过同种哈希算法计算出的值是一样的
-- 雪崩效应，原始数据小的修改也会导致哈希结果的巨大变化
-- 单向，只能从原始数据计算哈希，而不可以反向计算
-- 避免冲突，很难找到两个不同的数据可以计算出相同的哈希
+Hash 一般译作散列，又称杂凑，是把任意长度数据映射为固定长度输出值的单向函数。输出常被称为摘要。
+常见哈希函数：CRC32、MD4 / MD5、SHA0 / SHA1 / SHA256 / SHA512、SipHash、MurMurHash、CityHash、xxHash。
+类比：哈希像给文件按指纹，不是按体重。内容改一个标点，指纹就完全不同；但你没法从指纹反推出原文长什么样。
+因果链：输出长度固定 → 可以用极短的串代表任意大数据 → 适合做完整性校验与索引；计算单向 → 适合存口令；计算极快 → 适合做哈希表键，但同时对爆破者同样友好 → 于是引出"快哈希不能存口令"和"无密钥哈希可被构造碰撞"两个问题。
+
+四个特点与它们的用途
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+- 一致性：同一数据同种算法结果永远相同，用于校验与去重
+- 雪崩效应：原始数据极小修改也导致结果巨变，用于发现篡改
+- 单向：只能正向计算，不能反推，用于口令存储
+- 抗冲突：很难找到两个不同数据得到相同哈希，用于签名与证书
 
 完美哈希
-----------------------------------------
-完美哈希 (Perfect Hashing) 是指在哈希计算过程中，不会出现冲突，也就是说哈希函数是一个完全单射函数。
-
-完美哈希实际是静态的，要求实现知道需要哈希哪些数据，并使用较长时间来建立索引，也无法实时更新。
-
-目前已有的完美哈希函数有 FCH、CHD、PTHash 等。
-
-安全风险
-----------------------------------------
-
-Hash-Flooding Attack
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Hash-Flooding Attack 是面向Web后端处理语言的一种攻击方式，通过构造特定的表单值频繁触发哈希碰撞，使得原本的Hash Map 获得指数级的性能下降。
-这是因为哈希表在不产生碰撞时的查询/插入的时间复杂度近似为 O(1) ，但是大量碰撞时，时间复杂度则为 O(n) ，而插入n个哈希相同的元素，时间复杂度则对应为 O(n^2) 。
+完美哈希（Perfect Hashing）指哈希过程中不出现冲突，即哈希函数是完全单射。它实际是静态的：实现前必须知道要哈希哪些数据，建索引耗时较长，也无法实时更新。已有方案有 FCH、CHD、PTHash 等，工程上常用 gperf 或 cmph 生成。
 
-早在2003年usenix的一篇名为 Denial of Service via Algorithmic Complexity Attacks 的论文中提出了这种攻击的方式，但是仍有大量的编程语言并没有对这种攻击方式进行防护，或较晚的版本才加入了对应的防护机制。
+分类与判断
+----------------------------------------
+按用途分：完整性校验（MD5/SHA256）、口令存储（bcrypt/scrypt/argon2）、哈希表键（SipHash/xxHash）、签名摘要（SHA256/SHA512）。判据是"这个值会不会被攻击者拿去爆破"。
+按速度分：快哈希与慢哈希。判据是单次计算耗时，密码学哈希在微秒级，口令哈希应被人为拖到几十到几百毫秒。
+按是否带密钥分：无密钥（MD5、SHA 系列）与带密钥（SipHash、HMAC），判据是攻击者能否离线构造出同样的输出；按是否可逆分：哈希与加密，判据是"有没有解密这个词"——哈希没有解密，只有碰撞与爆破。
 
-围绕着这种攻击方式，研究员设计了SipHash、MurmurHash、CityHash等新的哈希函数，核心思路是为哈希算法加入了一个密钥，使得攻击者无法构造哈希冲突的函数。
-Python、Rust、Ruby等等语言在后期实现中也将SipHash做为默认的哈希算法。
+前置知识速查
+----------------------------------------
+- 命令行算哈希：``md5sum FILE``、``sha256sum FILE``、``openssl dgst -sha1 FILE``
+- 输出长度：MD5 32 位十六进制、SHA1 40 位、SHA256 64 位，长度本身就是识别线索
+- 盐：每个用户独立的随机值，与口令拼接后再哈希，阻止彩虹表与批量碰撞
+- 迭代与长度扩展：慢哈希靠可调迭代次数与内存开销拖时间，参数写在哈希串里；MD5 与 SHA1 属于 Merkle–Damgård 结构，知道 ``hash(secret+msg)`` 的长度就能伪造 ``hash(secret+msg+pad+ext)``
+
+环境准备
+----------------------------------------
+- 计算环境：任意 Linux 或 python3，占位 SAMPLE 为待测文件
+- 破解环境：``hashcat``、``john``，配一份字典 WORDLIST
+- 识别工具：``hashid`` 或 ``hash-identifier``
+- 演示环境：本地起一个 web 应用，用来观察哈希洪泛造成的延迟
+
+第一步：算三种哈希并记住长度
+----------------------------------------
+::
+
+    # 同一文件三种算法
+    md5sum SAMPLE
+    sha1sum SAMPLE
+    sha256sum SAMPLE
+
+应看到：三行长度分别为 32、40、64 位的十六进制串加文件名。取哈希时务必连文件名一起看，避免把两个文件的结果弄混。
+
+第二步：验证雪崩效应
+----------------------------------------
+::
+
+    # 只改一个字符，比较前后
+    printf 'hello' | md5sum
+    printf 'hellp' | md5sum
+
+    # 统计不同的十六进制位数
+    python3 -c "a='5d41402abc4b2a76b9719d911017c592';b='5d41402abc4b2a76b9719d911017c593';print(sum(x!=y for x,y in zip(a,b)))"
+
+应看到：两条 32 位摘要几乎每一位都不同，逐位比对时差异位接近一半。改动越小差异越大，正是雪崩效应的定义。
+
+第三步：识别手上的哈希是什么
+----------------------------------------
+::
+
+    # 按长度、字符集与固定前缀猜测类型
+    hashid 'HASH_VALUE'
+    hashid '$2y$10$abcdefghijklmnopqrstuv'
+
+应看到：第一行给出若干候选（MD5、NTLM、MD4 长度相同，需要结合来源判断）；第二行直接判定为 bcrypt。``$`` 开头的格式串通常自带算法与参数，比裸十六进制好认。
+
+第四步：用字典验证口令强度
+----------------------------------------
+::
+
+    # -m 0 是裸 MD5，-m 1000 是 NTLM，先确认类型再选模式
+    hashcat -m 0 HASH_VALUE WORDLIST --force
+    hashcat -m 0 HASH_VALUE --show
+
+应看到：命中时状态显示 Cracked 并给出明文；``--show`` 可以事后取回结果。未命中先换字典，再加规则（大小写变换、末尾补数字、年份），不要一上来就上暴力掩码。
+
+第五步：比较快哈希与慢哈希的耗时
+----------------------------------------
+::
+
+    # 同一口令，两种算法的单次耗时差异
+    python3 -c "
+    import hashlib,time
+    t=time.perf_counter(); hashlib.sha256(b'pass1234').hexdigest(); print('sha256', time.perf_counter()-t)
+    t=time.perf_counter(); hashlib.scrypt(b'pass1234', salt=b'0123456789abcdef', n=2**14, r=8, p=1); print('scrypt', time.perf_counter()-t)"
+
+应看到：sha256 在微秒级，scrypt 在几十到几百毫秒级。差三个数量级意味着同样的字典对慢哈希要多跑几万倍时间，这才是口令该用的算法。
+
+第六步：复现长度扩展
+----------------------------------------
+::
+
+    # MD5 是 Merkle–Damgård 结构，内部状态可被接着算下去；hashpump 需要原消息、原哈希与密钥长度
+    hashpump -s ORIGINAL_HASH -d 'user=guest' -a '&admin=1' -k 32
+
+应看到：输出伪造后的消息与新的合法哈希。这解释了为什么"把 secret 拼在数据前面再做 MD5"的签名方案不安全，正确做法是 HMAC。
+
+第七步：复现哈希洪泛
+----------------------------------------
+::
+
+    # 让所有键的 hash 相同，插入 n 个元素退化到 O(n^2)
+    python3 -c "
+    import time
+    class K:
+        def __hash__(self): return 0
+        def __eq__(self, o): return self is o
+    for n in (2000, 4000, 8000):
+        d={}; t=time.perf_counter()
+        for i in range(n): d[K()]=i
+        print(n, round(time.perf_counter()-t,3))"
+
+应看到：耗时随 n 增长呈平方关系，2000 到 8000 大约快 16 倍。这正是 Hash-Flooding Attack 的机制：哈希表无碰撞时查询与插入近似 O(1)，大量碰撞退化为 O(n)，插入 n 个同哈希元素整体是 O(n^2)。该攻击在 2003 年 USENIX 论文 Denial of Service via Algorithmic Complexity Attacks 中被系统提出，此后 SipHash、MurmurHash、CityHash 等通过引入密钥让攻击者无法构造冲突，Python、Rust、Ruby 等语言后来把 SipHash 作为默认哈希算法。
+
+第八步：生成一套完美哈希
+----------------------------------------
+::
+
+    # 用 gperf 为一组固定关键字生成无冲突哈希函数
+    gperf -L C keywords.txt > keywords.h
+
+应看到：生成的头文件里带一张位移表与一个查找函数，编译后对表内关键字查找零冲突。代价是新增关键字必须重新生成，这正是"完美哈希是静态的"的含义。
+
+验证与判读
+----------------------------------------
+- 成功判据：哈希一致说明数据未变；爆破出明文说明口令强度不足；耗时随规模平方增长说明碰撞被构造成功。取证场景先算哈希再分析，中途每步复核一次，哈希变了说明介质或流程有问题
+- 口令场景只看一点：单次验证耗时是否被人为拖慢，微秒级就是设计错误；失败时先查三件事：算法是否选错模式、字典是否编码不符（含 BOM 或换行）、盐是否被当成口令的一部分
+
+常见坑
+----------------------------------------
+- 现象：hashcat 一直不命中。原因：模式选错，MD5 与 NTLM 的十六进制长得一样但算法不同。
+- 现象：两个文件哈希相同但内容不同。原因：MD5 与 SHA1 已有公开碰撞，完整性校验应换 SHA256。
+- 现象：加了盐还是被批量破解。原因：盐是固定的全局盐，等于没加；盐必须每用户独立。
+- 现象：慢哈希参数调太高拖垮登录。原因：迭代次数要按硬件压测后定，不能照抄别人的参数；本地测不出洪泛则是语言默认已换成带密钥哈希，需显式构造同哈希键。
+
+练习
+----------------------------------------
+1. 对同一个文件分别算 MD5、SHA1、SHA256，记录耗时与长度
+2. 构造两组只差一个字符的输入，统计摘要差异位数
+3. 用 hashid 判断三类哈希，说明为什么裸十六进制必须结合来源判断
+4. 用字典与规则各跑一次 hashcat，比较命中率
+5. 组合题：给你一段"用 MD5 存口令并支持口令找回"的设计，指出三处问题并给出替代方案
+
+小结
+----------------------------------------
+原理：哈希把大数据压成定长短串，单向与雪崩带来安全用途，速度带来性能也带来爆破便利。
+判据：看用途选算法——校验用 SHA256，存口令用慢哈希，做哈希表键用带密钥的快哈希。
+动作：先算再验，先识别再爆破，最后按用途把算法换对。
 
 参考链接
 ----------------------------------------
 - `Denial of Service via Algorithmic Complexity Attacks <https://www.usenix.org/conference/12th-usenix-security-symposium/denial-service-algorithmic-complexity-attacks>`_
-- `Application vulnerability due to Non Random Hash Functions <https://stackoverflow.com/questions/8669946/application-vulnerability-due-to-non-random-hash-functions>`_
-- `SipHash <https://github.com/veorq/SipHash>`_ High-speed secure pseudorandom function for short messages
-
-完美哈希函数
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- FCH `A Faster Algorithm for Constructing Minimal Perfect Hash Functions <http://cmph.sourceforge.net/papers/fch92.pdf>`_
-- CHD `Hash, displace, and compress <http://cmph.sourceforge.net/papers/esa09.pdf>`_
-- `PTHash: Revisiting FCH Minimal Perfect Hashing <https://dl.acm.org/doi/pdf/10.1145/3404835.3462849>`_
+- `SipHash <https://github.com/veorq/SipHash>`_
+- `cmph 完美哈希库 <http://cmph.sourceforge.net/>`_
+- `OWASP 口令存储速查 <https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html>`_

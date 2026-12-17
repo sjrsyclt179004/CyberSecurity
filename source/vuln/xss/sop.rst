@@ -1,146 +1,190 @@
 同源策略
 ========================================
 
-简介
+本节导学
 ----------------------------------------
-同源策略限制了不同源之间如何进行资源交互，是用于隔离潜在恶意文件的重要安全机制。
-是否同源由URL决定，URL由协议、域名、端口和路径组成，如果两个URL的协议、域名和端口相同，则表示他们同源。
+- 学完能做到：对任意两个 URL 一次性判断是否同源，并说清"哪种跨源操作被允许、哪种被拒绝"，据此判断一处跨域配置错误能不能被利用。
+- 前置知识：HTTP 请求与响应头（见 ``basic/web``）、Cookie 属性（见 ``xss/mitigation``）。
+- 在真实工作中的位置：同源策略是浏览器安全的根。所有客户端侧问题——CORS 误配、``postMessage`` 注入、XS-Leaks、跨域读——都要先在这一层判断边界。
 
-file域的同源策略
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-在之前的浏览器中，任意两个file域的URI被认为是同源的。本地磁盘上的任何HTML文件都可以读取本地磁盘上的任何其他文件。
-
-从Gecko 1.9开始，文件使用了更细致的同源策略，只有当源文件的父目录是目标文件的祖先目录时，文件才能读取另一个文件。
-
-cookie的同源策略
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-cookie使用不同的源定义方式，一个页面可以为本域和任何父域设置cookie，只要是父域不是公共后缀(public suffix)即可。
-
-不管使用哪个协议(HTTP/HTTPS)或端口号，浏览器都允许给定的域以及其任何子域名访问cookie。设置 cookie时，可以使用 ``domain`` / ``path`` / ``secure`` 和 ``http-only`` 标记来限定其访问性。
-
-所以 ``https://localhost:8080/`` 和 ``http://localhost:8081/`` 的Cookie是共享的。
-
-Flash/SilverLight跨域
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-浏览器的各种插件也存在跨域需求。通常是通过在服务器配置crossdomain.xml，设置本服务允许哪些域名的跨域访问。
-
-客户端会请求此文件，如果发现自己的域名在访问列表里，就发起真正的请求，否则不发送请求。
-
-源的更改
+原理
 ----------------------------------------
-同源策略认为域和子域属于不同的域，例如 ``child1.a.com`` 与 ``a.com`` / ``child1.a.com`` 与 ``child2.a.com`` / ``xxx.child1.a.com`` 与 ``child1.a.com`` 两两不同源。
+源由三元组决定：协议、域名、端口。三者全同才是同源，路径不参与判定。
 
-对于这种情况，可以在两个方面各自设置 ``document.domain='a.com'`` 来改变其源来实现以上任意两个页面之间的通信。
+浏览器允许你"往别的源发请求"，也允许"把别的源的资源嵌进来"，但不允许"读别的源的响应内容"。这条限制挡的是"任意站点悄悄读走你登录状态下的数据"。
 
-另外因为浏览器单独保存端口号，这种赋值会导致端口号被重写为 ``null`` 。
+类比：你可以给隔壁楼的人寄信（跨源写），也可以把隔壁楼的广告牌拍下来挂在自己墙上（跨源嵌入），但你不能翻人家的户口本（跨源读）。户口本只有本楼的人能看。
 
-跨源访问
+因果链：
+
+1. 浏览器用 Cookie 自动携带登录状态，这是便利，也是风险。
+2. 若允许任意站点读任意响应，任何页面都能在你不知情时读走邮箱、余额、私信。
+3. 于是浏览器默认禁止跨源读，只留下"写"和"嵌入"两个口子。
+4. 需要跨源读时，由服务端显式声明放行（CORS），放行规则写错，限制就等于没有。
+
+一句话判据：跨源写与嵌入是默认允许的，跨源读是默认禁止的；所有的配置错误都发生在"如何放开跨源读"这一步。
+
+分类与判断
 ----------------------------------------
-同源策略控制了不同源之间的交互，这些交互通常分为三类：
+按跨源交互的三种类型分，判据是"浏览器拦不拦读"：
 
-+ 通常允许跨域写操作(Cross-origin writes)
-    + 链接(links)
-    + 重定向
-    + 表单提交
-+ 通常允许跨域资源嵌入(Cross-origin embedding)
-+ 通常不允许跨域读操作(Cross-origin reads)
+- 跨源写：链接、重定向、表单提交。默认允许，不返回数据给你，所以危害靠"副作用"体现（CSRF 就属于这一类）。
+- 跨源嵌入：``<script>``、``<link>``、``<img>``、``<video>``、``<iframe>``、``@font-face``。默认允许，但嵌进来的内容不能被你的脚本读取。
+- 跨源读：``fetch``、``XMLHttpRequest``。默认禁止，除非服务端返回正确的 CORS 头。
 
-可能嵌入跨源的资源的一些示例有：
+按放行机制分两类：CORS（标准，靠响应头）、JSONP（历史手法，靠 ``<script>`` 的跨源能力）。
 
-+ ``<script src="..."></script>`` 标签嵌入跨域脚本。语法错误信息只能在同源脚本中捕捉到。
-+ ``<link rel="stylesheet" href="...">`` 标签嵌入CSS。由于CSS的松散的语法规则，CSS的跨域需要一个设置正确的Content-Type 消息头。
-+ ``<img>`` / ``<video>`` / ``<audio>`` 嵌入多媒体资源。
-+ ``<object>`` ``<embed>`` 和 ``<applet>`` 的插件。
-+ ``@font-face`` 引入的字体。一些浏览器允许跨域字体( cross-origin fonts)，一些需要同源字体(same-origin fonts)。
-+ ``<frame>`` 和 ``<iframe>`` 载入的任何资源。站点可以使用X-Frame-Options消息头来阻止这种形式的跨域交互。
-
-JSONP跨域
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-JSONP就是利用 ``<script>`` 标签的跨域能力实现跨域数据的访问，请求动态生成的JavaScript脚本同时带一个callback函数名作为参数。
-
-服务端收到请求后，动态生成脚本产生数据，并在代码中以产生的数据为参数调用callback函数。
-
-JSONP也存在一些安全问题，例如当对传入/传回参数没有做校验就直接执行返回的时候，会造成XSS问题。没有做Referer或Token校验就给出数据的时候，可能会造成数据泄露。
-
-另外JSONP在没有设置callback函数的白名单情况下，可以合法的做一些设计之外的函数调用，引入问题。这种攻击也被称为SOME攻击。
-
-跨源脚本API访问
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Javascript的APIs中，如 ``iframe.contentWindow`` , ``window.parent``, ``window.open`` 和 ``window.opener`` 允许文档间相互引用。当两个文档的源不同时，这些引用方式将对 ``window`` 和 ``location`` 对象的访问添加限制。
-
-``window`` 允许跨源访问的方法有
-
-- window.blur
-- window.close
-- window.focus
-- window.postMessage
-
-``window`` 允许跨源访问的属性有
-
-- window.closed
-- window.frames
-- window.length
-- window.location
-- window.opener
-- window.parent
-- window.self
-- window.top
-- window.window
-
-其中 ``window.location`` 允许读/写，其他的属性只允许读
-
-跨源数据存储访问
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-存储在浏览器中的数据，如 ``localStorage`` 和 ``IndexedDB``，以源进行分割。每个源都拥有自己单独的存储空间，一个源中的Javascript脚本不能对属于其它源的数据进行读写操作。
-
-CORS
+前置知识速查
 ----------------------------------------
-CORS是一个W3C标准，全称是跨域资源共享(Cross-origin resource sharing)。通过这个标准，可以允许浏览器读取跨域的资源。
+同源判定的最小对照：
 
-常见请求头
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- Origin
-    - 预检请求或实际请求的源站URI, 浏览器请求默认会发送该字段
-    - ``Origin: <origin>``
-- Access-Control-Request-Method
-    - 声明请求使用的方法
-    - ``Access-Control-Request-Method: <method>``
-- Access-Control-Request-Headers
-    - 声明请求使用的header字段
-    - ``Access-Control-Request-Headers: <field-name>[, <field-name>]*``
+::
 
-常见返回头
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- Access-Control-Allow-Origin
-    - 声明允许访问的源外域URI
-    - 对于携带身份凭证的请求不可使用通配符 ``*``
-    - ``Access-Control-Allow-Origin: <origin> | *``
-- Access-Control-Expose-Headers
-    - 声明允许暴露的头
-    - e.g. ``Access-Control-Expose-Headers: X-My-Custom-Header, X-Another-Custom-Header``
-- Access-Control-Max-Age
-    - 声明Cache时间
-    - ``Access-Control-Max-Age: <delta-seconds>``
-- Access-Control-Allow-Credentials
-    - 声明是否允许在请求中带入
-    - ``Access-Control-Allow-Credentials: true``
-- Access-Control-Allow-Methods
-    - 声明允许的访问方式
-    - ``Access-Control-Allow-Methods: <method>[, <method>]*``
-- Access-Control-Allow-Headers
-    - 声明允许的头
-    - ``Access-Control-Allow-Headers: <field-name>[, <field-name>]*``
+    http://TARGET/a  与  https://TARGET/a    不同源（协议不同）
+    http://TARGET/a  与  http://TARGET:8080/a  不同源（端口不同）
+    http://a.example.com/  与  http://b.example.com/  不同源（域名不同）
 
-防御建议
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- 如非必要不开启CORS
-- 定义详细的白名单，不使用通配符，仅配置所需要的头
-- 配置 ``Vary: Origin`` 头部
-- 如非必要不使用 ``Access-Control-Allow-Credentials``
-- 限制缓存的时间
+Cookie 的源定义与页面不同：Cookie 只看域名，不看协议与端口，且可被父域共享。
 
-阻止跨源访问
+::
+
+    # 以下两个站共享 Cookie（同域，路径不同）
+    https://TARGET:8080/   与   http://TARGET:8081/
+    # 设置 domain 时必须不是公共后缀
+    Set-Cookie: SESSION=x; Domain=example.com; Path=/; HttpOnly
+
+``document.domain`` 可以放宽到共同父域，代价是把端口写成 ``null``：
+
+::
+
+    child1.example.com 与 child2.example.com 各自执行
+    document.domain = 'example.com';   // 之后可互相读 DOM
+
+``file://`` 页面的同源规则随浏览器不同：部分浏览器把本地文件视为同源，部分浏览器按目录祖先关系判定，实际测试要以目标浏览器为准。
+
+跨源窗口可访问的成员是固定的一份清单：
+
+::
+
+    方法：window.blur / close / focus / postMessage
+    属性：closed / frames / length / location / opener / parent / self / top / window
+    其中只有 location 可读可写，其余只读
+
+环境准备
 ----------------------------------------
-阻止跨域写操作，可以检测请求中的 ``CSRF token`` ，这个标记被称为Cross-Site Request Forgery (CSRF) 标记。
+准备两个不同端口的本地站点，用来做跨源读写的对照实验：
 
-阻止资源的跨站读取，因为嵌入资源通常会暴露信息，需要保证资源是不可嵌入的。但是多数情况下浏览器都不会遵守 ``Content-Type`` 消息头。例如如果在HTML文档中指定 ``<script>`` 标记，则浏览器会尝试将HTML解析为JavaScript。 
+::
+
+    docker run -d --name sop-a -p 8001:80 vulnerables/web-dvwa
+    docker run -d --name sop-b -p 8002:80 vulnerables/web-dvwa
+    # 8001 与 8002 端口不同即不同源，无需两个域名
+
+分步实操
+----------------------------------------
+Step 1：先判定是否同源
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：拿到两个 URL，逐个比对协议、域名、端口，不要凭"看起来像"下结论。
+
+::
+
+    A: http://TARGET:8001/page.html
+    B: http://TARGET:8002/api/me
+    应看到：端口不同 → 不同源，B 的响应不能被 A 的脚本读取
+
+怎么判读：只要三元组有一项不同就是跨源。子域也算不同源，``a.example.com`` 与 ``example.com`` 是两回事。
+
+Step 2：观察跨源读被拒
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：在 A 的页面里用 ``fetch`` 请求 B，看控制台。
+
+::
+
+    fetch('http://TARGET:8002/api/me').then(r=>r.text()).then(console.log)
+    应看到：控制台报 CORS 错误：No 'Access-Control-Allow-Origin' header is present
+
+怎么判读：报错说明默认拒绝生效。注意请求可能已经到达服务端（副作用已经产生），只是响应被浏览器挡住——这一点决定了 CSRF 类问题与跨域读问题是两回事。
+
+Step 3：识别 CORS 放行是否过宽
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：用带 ``Origin`` 的请求看服务端怎么回应。
+
+::
+
+    curl -s -I -H "Origin: http://ATTACKER_HOST" http://TARGET/api/me | grep -i "access-control"
+    应看到（危险）：
+      Access-Control-Allow-Origin: http://ATTACKER_HOST
+      Access-Control-Allow-Credentials: true
+    应看到（安全）：没有任何 Access-Control-* 头，或只放行固定的受信域
+
+怎么判读：反射 ``Origin`` 且同时允许凭据，等于任意站点都能读走登录态下的数据，这是最典型的一类高危配置。只放 ``*`` 时不允许带凭据，危害要看接口是否公开。
+
+Step 4：预检请求与实际请求
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：非简单请求会先发 ``OPTIONS``，看预检结果与实际请求是否一致。
+
+::
+
+    curl -s -i -X OPTIONS http://TARGET/api/me \
+      -H "Origin: http://ATTACKER_HOST" \
+      -H "Access-Control-Request-Method: PUT" \
+      -H "Access-Control-Request-Headers: X-Custom"
+    应看到：Access-Control-Allow-Methods 与 Allow-Headers 的取值
+
+怎么判读：预检放行但实际请求又放宽（或反之）说明配置分散在多处，容易出现"某一方法没校验"。``Access-Control-Max-Age`` 越大，配置变更的影响持续越久。
+
+Step 5：JSONP 的两种问题
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：看到 ``?callback=`` 一类参数时，验证它是否可执行任意函数名。
+
+::
+
+    http://TARGET/api/user?callback=alert
+    应看到（危险）：返回 alert({"name":"x"}) —— 函数名未做白名单，等于可执行任意全局函数
+
+怎么判读：回调名可控即可构造 XSS（返回体被当脚本执行）；返回数据未校验来源即可被任意站点拉取（SOME 攻击）。没有回调白名单的 JSONP 接口同时具备这两类风险。
+
+Step 6：验证存储隔离
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+做什么：确认 ``localStorage`` 按源分割，而不是按域名。
+
+::
+
+    # 在 8001 写入
+    localStorage.setItem('k','v')
+    # 在 8002 读取
+    localStorage.getItem('k')
+    应看到：null（不同源不共享）
+
+怎么判读：存储按源隔离，但同源下的任意 XSS 都能读全部存储，这一点决定了"把令牌放 localStorage"的风险等级。
+
+验证与判读
+----------------------------------------
+成功判据：同源判定结论与浏览器实际行为一致（控制台没有意外的 CORS 报错）；跨源读被按预期拒绝或放行；放行时能给出具体的响应头作为证据。
+
+失败时先查三件事：是否把"请求到达服务端"误判成"跨域成功"（看响应是否被浏览器挡住）；``Origin`` 是否为 ``null``\ （沙箱 iframe、``data:``、重定向后可能出现）；是否有 ``Vary: Origin``\ （缺失会导致缓存把 A 站的放行结果返给 B 站）。
+
+常见坑
+----------------------------------------
+- 把子域当同源。``a.example.com`` 与 ``b.example.com`` 互读 DOM 需要显式设置 ``document.domain``。
+- 以为端口不影响。协议、域名、端口任一不同即跨源。
+- 把 Cookie 的同源规则套到页面上。Cookie 只看域名，页面看三元组。
+- 只看 ``Access-Control-Allow-Origin`` 不看凭据。允许 ``*`` 但不允许凭据时，跨域读拿不到登录态数据。
+- 认为跨源写没危害。表单提交不需要读响应，副作用类攻击正是靠这一点。
+
+练习
+----------------------------------------
+1. 列出五个 URL，两两判断是否同源，并给出判定依据。
+2. 在本地两个端口之间构造一次被拒绝的跨源读，把控制台报错原文记录下来。
+3. 把一个服务的 CORS 配成反射 ``Origin`` 且允许凭据，写出利用它的最小页面。
+4. 综合题：目标只放行 ``https://app.example.com``，但校验用 ``startsWith``。构造一个能通过校验的攻击者域名，并说明为什么它能过。
+
+小结
+----------------------------------------
+源由协议、域名、端口三者决定；跨源写与嵌入默认允许、跨源读默认禁止；所有配置错误都在"如何放开跨源读"这一步。
+
+参考链接
+----------------------------------------
+- `MDN: Same-origin policy <https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy>`_
+- `MDN: CORS <https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS>`_
+- `PortSwigger: CORS <https://portswigger.net/web-security/cors>`_

@@ -1,162 +1,109 @@
 基本概念
 ========================================
 
-JVM
+本节导学：这一页解决什么问题
 ----------------------------------------
-JVM是Java平台的核心，以机器代码来实现，为程序执行提供了所需的所有基本功能，例如字节码解析器、JIT编译器、垃圾收集器等。由于它是机器代码实现的，其同样受到二进制文件受到的攻击。
+后面每一节都会出现 JVM、JCL、OGNL、反射这些词。这一页把它们压成一张词汇表，并给出每个词对应的"最小可观察现象"——你能用一行代码或一条命令验证它确实存在。读完之后，看到 payload 里的 ``Class.forName``、``getRuntime``、``__class__`` 你不必再回头查。
+定位：速查页。不追求完整，只保证"用得上、能验证、不写错"。
 
-JCL是JVM自带的一个标准库，含有数百个系统类。默认情况下，所有系统类都是可信任的，且拥有所有的特权。
-
-JDK
+运行时词汇
 ----------------------------------------
-Java开发工具包(Java Development Kit，JDK)是Oracle公司发布的Java平台，有标准版(Standard Edition，Java SE)、企业版(Enterprise Edition，Java EE)等版本。
+- JVM：Java 平台的执行核心，用机器码实现，包含字节码解释器、JIT 编译器与垃圾收集器。它本体是二进制程序，因此同样受内存破坏类攻击的影响。观察方式：``java -version`` 与 ``-XX:+PrintFlagsFinal``
+- JCL：JVM 自带的标准类库，含数百个系统类。默认全部可信且拥有全部特权，这是"只要加载进来就能干活"的前提。观察方式：``java -XshowSettings:properties -version``
+- JDK：开发工具包，分 Java SE 与 Java EE 等版本线。2006 年 11 月 17 日 Sun 以 GPL 发布源码后，出现了 OpenJDK 分支
+- JMX：管理扩展，为应用植入管理能力，可远程读值、调用方法。危险点在"未配置认证"或"低版本反序列化"，两者都能走到远程代码执行。观察方式：``jconsole`` 连本地进程
+- JNI：Java 与其它语言交互的接口，允许 Java 调用本地库
+- JNA：建立在 JNI 之上的框架，自动完成 Java 接口到 native function 的映射，不需要另写 JNI 代码
+- OGNL：对象导航语言，一行表达式即可存取任意属性、调用任意方法、遍历对象图、做类型转换。Struts2 用它做参数解析，于是参数名变成可执行表达式
 
-在最开始，JDK以二进制形式发布，而后在2006年11月17日，Sun以GPL许可证发布了Java的源代码，于是之后出现了OpenJDK。
-
-JMX
+OGNL 与 ValueStack 的关系
 ----------------------------------------
-JMX(Java Management Extensions，Java管理扩展)是一个为应用程序植入管理功能的框架，主要为管理和监视应用程序、系统对象、设备和面向服务的网络提供相应的工具。JMX可以远程读取系统中的值、调用系统中的方法。在JMX未配置身份验证或JDK版本过低存在反序列化漏洞时，可能会导致远程代码执行。
+Struts2 的 ``ValueStack`` 分 root 与 context 两部分：root 里是当前 action 对象，context 里是 ``ActionContext`` 的全部内容。表达式从栈顶开始找名字，找不到再往 context 找——所以 ``#`` 前缀表示"从 context 取"，裸名字表示"从 root 取"。判断一个 Struts2 注入点时，先看参数是进了 root 还是 context。
+::
 
-JNI
+    # 最小验证：OGNL 表达式能否被求值
+    %{1+1}
+    %{#context['xwork.MethodAccessor.denyMethodExecution']}
+
+    应看到：前者返回 2，后者返回 false 或报错，说明表达式被解析了。
+
+IO 模型
 ----------------------------------------
-JNI (Java Native Interface) 是Java提供的和其他语言交互的接口。
+- BIO：同步阻塞，读写必须阻塞在一个线程内等待完成，一个连接一个线程
+- NIO：同步非阻塞，Java 1.4 引入，对应 ``java.nio`` 包，提供 Channel、Selector、Buffer
+- AIO：异步非阻塞，Java 7 引入，基于事件与回调
 
-JNA
-----------------------------------------
-JNA (Java Native Access) 是在JNI上的框架，用于自动实现Java接口到native function的映射，而不需要另外编写JNI代码。
-
-OGNL
-----------------------------------------
-OGNL(Object-Graph Navigation Language，对象导航语言)是一种功能强大的表达式语言，通过简单一致的表达式语法，提供了存取对象的任意属性、调用对象的方法、遍历整个对象的结构图、实现字段类型转化等功能。
-
-Struts2中使用了OGNL，提供了一个ValueStack类。ValueStack分为root和context两部分。root中是当前的action对象，context中是ActionContext里面所有的内容。
-
-IO模型
-----------------------------------------
-Java 对操作系统的各种 IO 模型进行了封装，形成了不同的API。
-
-BIO
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-BIO (Blocking I/O) 是同步阻塞I/O模式，数据的读取写入必须阻塞在一个线程内等待其完成。
-
-NIO
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-NIO (New I/O) 是一种同步非阻塞的I/O模型，在Java 1.4中引入，对应 java.nio 包，提供了 Channel , Selector，Buffer等抽象。
-
-AIO
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-AIO (Asynchronous I/O) 在 Java 7 中引入，是NIO的改进版，是异步非阻塞的IO模型，基于事件和回调机制实现。
+这三种模型对攻击判断的意义：BIO 容器在慢连接下更容易被占满线程，NIO 容器则常出现"请求体没读完就路由"的解析差异，反序列化入口往往落在这一层。
 
 反射
 ----------------------------------------
+反射是指在运行状态中，对任意一个类都能知道它的全部属性与方法；对任意一个对象都能调用它的任意方法与属性。这一能力是 Java 攻击的公共底座：gadget 链的每一跳几乎都是"拿到 Class → 拿到 Method → invoke"。
 
-简介
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Java反射机制是指在运行状态中，对于任意一个类，都能够知道这个类的所有属性和方法；对于任意一个对象，都能够调用它的任意方法和属性；这种动态获取信息以及动态调用对象方法的功能被称为语言的反射机制。
+四个核心类：
 
-相关类
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-================          ===================
-类名                        用途
-================          ===================
-Class                       类的实体
-Field                       类的成员变量
-Method                      类的方法
-Constructor                 类的构造方法
-================          ===================
+- ``Class``：类的实体，一切反射的入口
+- ``Field``：成员变量
+- ``Method``：方法
+- ``Constructor``：构造方法
 
-Class相关
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- asSubclass(Class<U> clazz)
-    - 把传递的类的对象转换成代表其子类的对象
-- Cast
-    - 把对象转换成代表类或是接口的对象
-- getClassLoader()
-    - 获得类的加载器
-- getClasses()
-    - 返回一个数组，数组中包含该类中所有公共类和接口类的对象
-- getDeclaredClasses()
-    - 返回一个数组，数组中包含该类中所有类和接口类的对象
-- forName(String className)
-    - 根据类名返回类的对象
-- getName()
-    - 获得类的完整路径名字
-- newInstance()
-    - 创建类的实例
-- getPackage()
-    - 获得类的包
-- getSimpleName()
-    - 获得类的名字
-- getSuperclass()
-    - 获得当前类继承的父类的名字
-- getInterfaces()
-    - 获得当前类实现的类或是接口
-- getField(String name)
-    - 获得某个公有的属性对象
-- getFields()
-    - 获得所有公有的属性对象
-- getDeclaredField(String name)
-    - 获得某个属性对象
-- getDeclaredFields()
-    - 获得所有属性对象
-- getAnnotation(Class<A> annotationClass)
-    - 返回该类中与参数类型匹配的公有注解对象
-- getAnnotations()
-    - 返回该类所有的公有注解对象
-- getDeclaredAnnotation(Class<A> annotationClass)
-    - 返回该类中与参数类型匹配的所有注解对象
-- getDeclaredAnnotations()
-    - 返回该类所有的注解对象
-- getConstructor(Class...<?> parameterTypes)
-    - 获得该类中与参数类型匹配的公有构造方法
-- getConstructors()
-    - 获得该类的所有公有构造方法
-- getDeclaredConstructor(Class...<?> parameterTypes)
-    - 获得该类中与参数类型匹配的构造方法
-- getDeclaredConstructors()
-    - 获得该类所有构造方法
-- getMethod(String name, Class...<?> parameterTypes)
-    - 获得该类某个公有的方法
-- getMethods()
-    - 获得该类所有公有的方法
-- getDeclaredMethod(String name, Class...<?> parameterTypes)
-    - 获得该类某个方法
-- getDeclaredMethods()
-    - 获得该类所有方法
-- isAnnotation()
-    - 如果是注解类型则返回true
-- isAnnotationPresent(Class<? extends Annotation> annotationClass)
-    - 如果是指定类型注解类型则返回true
-- isAnonymousClass()
-    - 如果是匿名类则返回true
-- isArray()
-    - 如果是一个数组类则返回true
-- isEnum()
-    - 如果是枚举类则返回true
-- isInstance(Object obj)
-    - 如果obj是该类的实例则返回true
-- isInterface()
-    - 如果是接口类则返回true
-- isLocalClass()
-    - 如果是局部类则返回true
-- isMemberClass()
-    - 如果是内部类则返回true
+最小可运行示例（本地实验，只做打印）：
+::
 
-Field相关
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- equals(Object obj)
-    - 属性与obj相等则返回true
-- get(Object obj)
-    - 获得obj中对应的属性值
-- set(Object obj, Object value)
-    - 设置obj中对应属性值
+    Class<?> c = Class.forName("java.lang.Runtime");
+    Method m = c.getMethod("getRuntime");
+    Object rt = m.invoke(null);
+    c.getMethod("exec", String.class).invoke(rt, "id");
 
-Method相关
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- invoke(Object obj, Object... args)
-    - 传递object对象及参数调用该对象对应的方法
+    // 应看到：当前进程用户与 uid，说明"字符串到方法调用"这条路是通的
 
-Constructor
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- newInstance(Object... initargs)
-    - 根据传递的参数创建类的对象
+``Class`` 常用方法
+----------------------------------------
+- ``forName(String className)`` 按全限定名加载类并返回 Class 对象，会触发静态初始化块
+- ``newInstance()`` 创建实例，等价于调用无参构造
+- ``getClassLoader()`` 取得加载该类的类加载器
+- ``getName()`` / ``getSimpleName()`` 全限定名 / 短名
+- ``getPackage()`` 所在包
+- ``getSuperclass()`` 父类
+- ``getInterfaces()`` 实现的接口数组
+- ``getClasses()`` 所有 public 的内部类与接口
+- ``getDeclaredClasses()`` 所有内部类与接口，含非 public
+- ``getField(String name)`` / ``getFields()`` public 属性，含继承来的
+- ``getDeclaredField(String name)`` / ``getDeclaredFields()`` 本类声明的属性，含 private
+- ``getMethod(String name, Class... types)`` / ``getMethods()`` public 方法
+- ``getDeclaredMethod(String name, Class... types)`` / ``getDeclaredMethods()`` 本类声明的方法
+- ``getConstructor(Class... types)`` / ``getConstructors()`` public 构造方法
+- ``getDeclaredConstructor(Class... types)`` / ``getDeclaredConstructors()`` 全部构造方法
+- ``getAnnotation(Class)`` / ``getAnnotations()`` 公有注解
+- ``getDeclaredAnnotation(Class)`` / ``getDeclaredAnnotations()`` 全部注解
+- ``asSubclass(Class)`` 转成代表其子类的对象
+- ``cast(Object)`` 把对象转成该类或接口的实例
+- ``isInstance(Object)`` 判断对象是否该类的实例
+- ``isInterface()`` / ``isArray()`` / ``isEnum()`` / ``isAnnotation()`` 类型判断
+- ``isAnonymousClass()`` / ``isLocalClass()`` / ``isMemberClass()`` 内部类形态判断
+- ``isAnnotationPresent(Class)`` 是否带指定注解
+
+``Field`` 与 ``Method``
+----------------------------------------
+- ``Field.get(Object obj)`` 取 obj 上该属性的值
+- ``Field.set(Object obj, Object value)`` 给 obj 的该属性赋值，改 ``static final`` 字段时常配合 ``setAccessible(true)``
+- ``Field.equals(Object)`` 比较两个 Field 是否同一属性
+- ``Method.invoke(Object obj, Object... args)`` 调用方法，静态方法第一位传 ``null``
+- ``Constructor.newInstance(Object... initargs)`` 按参数创建实例
+
+三个必须记住的细节
+----------------------------------------
+- ``getMethod`` 只找 public，``getDeclaredMethod`` 才找 private；后者通常要配 ``setAccessible(true)``
+- ``Class.forName(name)`` 默认执行静态初始化；``Class.forName(name, false, loader)`` 只加载不初始化，写探测脚本时用它避免副作用
+- 反射调用会把受检异常包成 ``InvocationTargetException``，看根因要取 ``getCause()``
+
+小结
+----------------------------------------
+词汇：JVM 执行字节码，JCL 提供可信类库，反射把字符串变成方法调用，OGNL 把表达式变成属性与方法访问。
+判据：只要代码里出现"外部字符串 → forName / getMethod / invoke / OGNL 求值"，就存在一次代码执行的机会。
+动作：先用一行反射示例在本机验证链路，再去目标上找同一结构的入口。
+
+参考链接
+----------------------------------------
+- `Java SE API 与工具文档 <https://docs.oracle.com/en/java/javase/17/docs/api/>`_
+- `Java SE Security Guide <https://docs.oracle.com/en/java/javase/17/security/index.html>`_
+- `Apache Commons OGNL <https://commons.apache.org/proper/commons-ognl/>`_

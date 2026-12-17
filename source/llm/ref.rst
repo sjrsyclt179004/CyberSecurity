@@ -1,8 +1,75 @@
 参考链接
 ========================================
 
+本节导学与用途
+----------------------------------------
+本页是本章的资料与工具索引，不承担讲解职责。用途有三个：查标准条目时对号（避免自创分类）、选测评工具时比对、复现实验时找本地部署方式。每条都写明"什么时候用它"，避免收藏了一堆却不知道用哪个。
+
+查风险的定级与命名，先看 OWASP 的两份清单；要写进管理制度或对外报告，引用 NIST 的框架与生成式 AI 概要；要描述攻击者视角的技术链路，查 MITRE ATLAS。三者互补：OWASP 给分类，NIST 给治理语言，ATLAS 给技战术编号。
+
+标准与框架
+----------------------------------------
 - `OWASP Top 10 for LLM Applications <https://owasp.org/www-project-top-10-for-large-language-model-applications/>`_
+  十类风险的官方条目与案例说明。写评估报告时的分类基准，见 ``risk`` 的对照练习。
+
 - `OWASP Top 10 2025 for LLMs and Gen AI Apps <https://genai.owasp.org/llm-top-10/>`_
+  新版本的条目页，含各条目的攻击场景与缓解措施。版本更替时以这页为准。
+
+- `OWASP GenAI 项目 <https://genai.owasp.org/>`_
+  生成式 AI 安全的总入口，含项目、指南与社区产出。找"某一类问题别人怎么解"时从这里进。
+
 - `NIST AI Risk Management Framework <https://www.nist.gov/itl/ai-risk-management-framework>`_
-- `NIST Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile <https://doi.org/10.6028/NIST.AI.600-1>`_
+  AI 风险管理的治理框架，四类核心功能可映射到企业流程。写制度、定角色时用。
+
+- `NIST AI 600-1 生成式 AI 概要 <https://doi.org/10.6028/NIST.AI.600-1>`_
+  针对生成式 AI 的风险清单与建议动作，条目比框架更具体，适合做检查表底稿。
+
 - `MITRE ATLAS <https://atlas.mitre.org/>`_
+  面向 AI 系统的攻击技战术知识库，含真实案例与缓解措施。做威胁建模和红队方案时对照使用。
+
+测评与检测工具
+----------------------------------------
+- `garak <https://github.com/NVIDIA/garak>`_
+  开源 LLM 漏洞扫描器，探针覆盖注入、泄露、编码绕过等。适合跑基线，见 ``risk`` 第二步。
+
+- `promptfoo <https://www.promptfoo.dev/>`_
+  把用例集变成可回归流水线的测评框架，输出通过率。接 CI 时用，见 ``test``。
+
+本地部署与实验环境
+----------------------------------------
+- `Ollama <https://github.com/ollama/ollama>`_
+  一条命令拉起本地模型，提供 HTTP 接口。本章多数实验以它为默认环境。
+
+- `vLLM <https://docs.vllm.ai/>`_
+  高吞吐推理服务，提供 OpenAI 兼容接口。需要并发与真实限流实验时用它。
+
+使用建议
+----------------------------------------
+- 引用分类时写清版本与年份，OWASP 条目会随版本调整，不带版本号的引用无法复核。
+- 工具结果只作为输入：扫描器的 PASS 不等于安全，FAIL 的样例原文才是证据。
+- 本地部署优先：能用本地模型复现的实验，不要投喂真实业务数据到外部服务。
+- 链接失效时以站点首页为入口重新检索，不要凭记忆拼 URL，也不要引用二手转述的分类名。
+
+按问题找资料
+----------------------------------------
+- 要定一条风险的名字：查 OWASP 的十类条目，不要自造叫法。
+- 要写进制度或对外报告：引 NIST 框架，用"治理、映射、度量、管理"这套语言。
+- 要描述攻击链路与技战术编号：查 MITRE ATLAS。
+- 要做一次可复现的基线测评：用 garak，结果落成报告并固定参数。
+- 要接进 CI 做回归：用 promptfoo，把用例变成通过率。
+- 要搭完全离线的实验环境：Ollama 或 vLLM，配合本地向量库。
+
+术语对照
+----------------------------------------
+- Prompt Injection：提示词注入。分直接注入与间接注入，见 ``risk``。
+- Jailbreak：越狱，绕过模型侧安全策略，不一定触及工具。
+- System Prompt Leakage：系统提示泄露，泄露后降低后续攻击门槛。
+- Insecure Output Handling：不安全输出处理，模型输出进入解释器未校验。
+- Excessive Agency：过度代理，权限超过任务所需。
+- Unbounded Consumption：无限制消耗，对应本节拒绝服务与成本放大。
+- RAG Poisoning：检索增强生成的知识库投喂污染。
+- Model Extraction：模型窃取，通过批量查询重建能力。
+
+说明
+----------------------------------------
+本页只保留可确认存在的站点。若某条目在你的网络环境不可达，属于访问限制，不影响其作为引用来源。新增链接前先确认页面内容与描述一致，避免出现"标题对、内容已改版"的情况。
